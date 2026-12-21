@@ -119,5 +119,59 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("translate", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
 
+        [Fact]
+        public void String_char_overloads_translate()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var sql = context.Blogs
+                .Where(b => b.Name.Contains('_')
+                    && b.Name.StartsWith('a')
+                    && b.Name.EndsWith('z')
+                    && b.Name.Replace('a', 'b') == "x")
+                .Select(b => b.Name.IndexOf('q'))
+                .ToQueryString();
+            Assert.Contains("strpos(", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("replace(", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void Raw_sql_interpolation_and_scalar_query_translate_without_marker_generation()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.B);
+            var interpolated = context.Blogs
+                .FromSqlInterpolated($"SELECT * FROM `Blogs` WHERE `Id` > {3}")
+                .Where(b => b.Active)
+                .ToQueryString();
+            Assert.Contains("SELECT * FROM `Blogs` WHERE `Id` >", interpolated, StringComparison.Ordinal);
+            Assert.Contains("@", interpolated, StringComparison.Ordinal);
+            Assert.DoesNotContain("$1", interpolated, StringComparison.Ordinal);
+
+            var scalar = context.Database
+                .SqlQueryRaw<int>("SELECT @p0", new OpenGaussConnector.OpenGaussParameter("@p0", 3))
+                .ToQueryString();
+            Assert.Contains("SELECT @p0", scalar, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Temporal_parameters_keep_explicit_type_mapping_metadata()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var day = new DateOnly(2026, 1, 2);
+            var time = new TimeOnly(3, 4, 5);
+            var timestamp = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Unspecified);
+            var offset = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+            var sql = context.Blogs
+                .Where(b => b.Day == day
+                    && b.At == time
+                    && b.Created == timestamp
+                    && b.Updated == offset)
+                .ToQueryString();
+            Assert.Contains("@day", sql, StringComparison.Ordinal);
+            Assert.Contains("@time", sql, StringComparison.Ordinal);
+            Assert.Contains("@timestamp", sql, StringComparison.Ordinal);
+            Assert.Contains("@offset", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("$1", sql, StringComparison.Ordinal);
+        }
+
     }
 }

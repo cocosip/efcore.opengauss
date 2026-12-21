@@ -15,8 +15,20 @@ namespace OpenGauss.EntityFrameworkCore.Query
         private static readonly MethodInfo IndexOfString
             = typeof(string).GetRuntimeMethod(nameof(string.IndexOf), [typeof(string)])!;
 
+        private static readonly MethodInfo ContainsChar
+            = typeof(string).GetRuntimeMethod(nameof(string.Contains), [typeof(char)])!;
+
+        private static readonly MethodInfo StartsWithChar
+            = typeof(string).GetRuntimeMethod(nameof(string.StartsWith), [typeof(char)])!;
+
+        private static readonly MethodInfo EndsWithChar
+            = typeof(string).GetRuntimeMethod(nameof(string.EndsWith), [typeof(char)])!;
+
         private static readonly MethodInfo Replace
             = typeof(string).GetRuntimeMethod(nameof(string.Replace), [typeof(string), typeof(string)])!;
+
+        private static readonly MethodInfo ReplaceChar
+            = typeof(string).GetRuntimeMethod(nameof(string.Replace), [typeof(char), typeof(char)])!;
 
         private static readonly MethodInfo Substring
             = typeof(string).GetRuntimeMethod(nameof(string.Substring), [typeof(int)])!;
@@ -61,6 +73,7 @@ namespace OpenGauss.EntityFrameworkCore.Query
             = typeof(string).GetRuntimeMethod(nameof(string.TrimEnd), [typeof(char)])!;
 
         private readonly ISqlExpressionFactory _sqlExpressionFactory;
+        private readonly RelationalTypeMapping _stringMapping;
         private readonly SqlExpression _whitespace;
 
         public OpenGaussStringMethodTranslator(
@@ -68,8 +81,8 @@ namespace OpenGauss.EntityFrameworkCore.Query
             ISqlExpressionFactory sqlExpressionFactory)
         {
             _sqlExpressionFactory = sqlExpressionFactory;
-            var stringMapping = typeMappingSource.FindMapping(typeof(string));
-            _whitespace = _sqlExpressionFactory.Constant(" \t\n\r", stringMapping);
+            _stringMapping = typeMappingSource.FindMapping(typeof(string))!;
+            _whitespace = _sqlExpressionFactory.Constant(" \t\n\r", _stringMapping);
         }
 
         public SqlExpression? Translate(
@@ -123,6 +136,41 @@ namespace OpenGauss.EntityFrameworkCore.Query
                     _sqlExpressionFactory.Constant(1));
             }
 
+            if (method == ContainsChar || method == StartsWithChar || method == EndsWithChar)
+            {
+                var stringMapping = ExpressionExtensions.InferTypeMapping(instance) ?? _stringMapping;
+                var text = _sqlExpressionFactory.ApplyTypeMapping(instance, stringMapping);
+                var character = CharToString(arguments[0], stringMapping);
+                SqlExpression comparison;
+                if (method == ContainsChar)
+                {
+                    comparison = _sqlExpressionFactory.GreaterThan(
+                        _sqlExpressionFactory.Function(
+                            "strpos",
+                            [text, character],
+                            nullable: true,
+                            argumentsPropagateNullability: [true, true],
+                            returnType: typeof(int)),
+                        _sqlExpressionFactory.Constant(0));
+                }
+                else
+                {
+                    comparison = _sqlExpressionFactory.Equal(
+                        _sqlExpressionFactory.Function(
+                            method == StartsWithChar ? "left" : "right",
+                            [text, _sqlExpressionFactory.Constant(1)],
+                            nullable: true,
+                            argumentsPropagateNullability: [true, true],
+                            returnType: typeof(string),
+                            typeMapping: stringMapping),
+                        character);
+                }
+
+                return _sqlExpressionFactory.AndAlso(
+                    _sqlExpressionFactory.IsNotNull(text),
+                    comparison);
+            }
+
             if (method == Replace)
             {
                 var oldValue = arguments[0];
@@ -134,6 +182,22 @@ namespace OpenGauss.EntityFrameworkCore.Query
                         _sqlExpressionFactory.ApplyTypeMapping(instance, stringMapping),
                         _sqlExpressionFactory.ApplyTypeMapping(oldValue, stringMapping),
                         _sqlExpressionFactory.ApplyTypeMapping(newValue, stringMapping)
+                    ],
+                    nullable: true,
+                    argumentsPropagateNullability: [true, true, true],
+                    returnType: typeof(string),
+                    typeMapping: stringMapping);
+            }
+
+            if (method == ReplaceChar)
+            {
+                var stringMapping = ExpressionExtensions.InferTypeMapping(instance) ?? _stringMapping;
+                return _sqlExpressionFactory.Function(
+                    "replace",
+                    [
+                        _sqlExpressionFactory.ApplyTypeMapping(instance, stringMapping),
+                        CharToString(arguments[0], stringMapping),
+                        CharToString(arguments[1], stringMapping)
                     ],
                     nullable: true,
                     argumentsPropagateNullability: [true, true, true],
@@ -210,5 +274,10 @@ namespace OpenGauss.EntityFrameworkCore.Query
 
             return null;
         }
+
+        private SqlExpression CharToString(SqlExpression argument, RelationalTypeMapping stringMapping)
+            => argument is SqlConstantExpression { Value: char character }
+                ? _sqlExpressionFactory.Constant(character.ToString(), stringMapping)
+                : _sqlExpressionFactory.Convert(argument, typeof(string), stringMapping);
     }
 }

@@ -113,6 +113,8 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                     AtAdded = b.At.AddMinutes(5),
                     Abs = Math.Abs(b.Score),
                     Rounded = Math.Round(b.Score, 2),
+                    RoundedDouble = Math.Round((double)b.Score, 2),
+                    RoundedFloat = Math.Round((float)b.Score, 2),
                     Power = Math.Pow((double)b.Score, 2.0),
                     Log10 = Math.Log10((double)b.Score),
                     Root = Math.Sqrt((double)b.Score)
@@ -125,6 +127,9 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("INTERVAL", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("abs(", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("round(", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("AS numeric", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("AS double precision", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("AS real", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("power(", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("log(", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("sqrt(", sql, StringComparison.OrdinalIgnoreCase);

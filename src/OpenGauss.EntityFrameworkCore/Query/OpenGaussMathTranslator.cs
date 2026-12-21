@@ -47,8 +47,16 @@ namespace OpenGauss.EntityFrameworkCore.Query
         private static readonly MethodInfo RoundDecimalWithDigits
             = typeof(Math).GetRuntimeMethod(nameof(Math.Round), [typeof(decimal), typeof(int)])!;
 
+        private static readonly MethodInfo RoundDoubleWithDigits
+            = typeof(Math).GetRuntimeMethod(nameof(Math.Round), [typeof(double), typeof(int)])!;
+
+        private static readonly MethodInfo RoundFloatWithDigits
+            = typeof(MathF).GetRuntimeMethod(nameof(MathF.Round), [typeof(float), typeof(int)])!;
+
         private readonly ISqlExpressionFactory _sqlExpressionFactory;
         private readonly RelationalTypeMapping _decimalMapping;
+        private readonly RelationalTypeMapping _doubleMapping;
+        private readonly RelationalTypeMapping _singleMapping;
 
         public OpenGaussMathTranslator(
             IRelationalTypeMappingSource typeMappingSource,
@@ -56,6 +64,8 @@ namespace OpenGauss.EntityFrameworkCore.Query
         {
             _sqlExpressionFactory = sqlExpressionFactory;
             _decimalMapping = typeMappingSource.FindMapping(typeof(decimal))!;
+            _doubleMapping = typeMappingSource.FindMapping(typeof(double))!;
+            _singleMapping = typeMappingSource.FindMapping(typeof(float))!;
         }
 
         public SqlExpression? Translate(
@@ -97,6 +107,26 @@ namespace OpenGauss.EntityFrameworkCore.Query
                     argumentsPropagateNullability: [true, true],
                     returnType: typeof(decimal),
                     typeMapping: _decimalMapping);
+            }
+
+            if (method == RoundDoubleWithDigits || method == RoundFloatWithDigits)
+            {
+                // PostgreSQL/openGauss only provide round(numeric, integer); cast back to
+                // the CLR return type so the result materializes as double/real.
+                var rounded = _sqlExpressionFactory.Function(
+                    "round",
+                    [
+                        _sqlExpressionFactory.Convert(arguments[0], typeof(decimal), _decimalMapping),
+                        _sqlExpressionFactory.ApplyDefaultTypeMapping(arguments[1])
+                    ],
+                    nullable: true,
+                    argumentsPropagateNullability: [true, true],
+                    returnType: typeof(decimal),
+                    typeMapping: _decimalMapping);
+                return _sqlExpressionFactory.Convert(
+                    rounded,
+                    method.ReturnType,
+                    method == RoundDoubleWithDigits ? _doubleMapping : _singleMapping);
             }
 
             return null;
