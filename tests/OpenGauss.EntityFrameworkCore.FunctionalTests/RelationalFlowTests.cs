@@ -148,6 +148,34 @@ namespace OpenGauss.EntityFrameworkCore.FunctionalTests
             Assert.Equal("testdb", parsed.Database);
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Tph_owned_and_many_to_many_queries_translate_with_mode_quotes(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new FunctionalContext(mode, viaCallback: true);
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+
+            var tph = context.Articles
+                .Where(a => a.Body != "empty")
+                .ToQueryString();
+            Assert.Contains($"{quote}Publications{quote}", tph, StringComparison.Ordinal);
+            Assert.Contains($"{quote}kind{quote}", tph, StringComparison.Ordinal);
+            Assert.Contains("Article", tph, StringComparison.Ordinal);
+
+            var owned = context.Authors
+                .Select(a => new { a.Address.City, a.Address.Street })
+                .ToQueryString();
+            Assert.Contains($"{quote}address_city{quote}", owned, StringComparison.Ordinal);
+            Assert.Contains($"{quote}address_street{quote}", owned, StringComparison.Ordinal);
+
+            var manyToMany = context.Books
+                .Include(b => b.Tags)
+                .ToQueryString();
+            Assert.Contains($"{quote}BookTag{quote}", manyToMany, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Tags{quote}", manyToMany, StringComparison.Ordinal);
+            Assert.Contains("INNER JOIN", manyToMany, StringComparison.OrdinalIgnoreCase);
+        }
+
         private sealed class PassThroughContext : DbContext
         {
             public PassThroughContext(DbContextOptions options)

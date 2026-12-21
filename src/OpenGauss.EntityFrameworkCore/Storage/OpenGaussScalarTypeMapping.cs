@@ -122,6 +122,11 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 openGaussParameter.Precision = checked((byte)precision);
             }
 
+            if (Size is { } size)
+            {
+                openGaussParameter.Size = size;
+            }
+
             if (Scale is { } scale)
             {
                 openGaussParameter.Scale = checked((byte)scale);

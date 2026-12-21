@@ -199,16 +199,9 @@ namespace OpenGauss.EntityFrameworkCore.Storage
 
             if (hasStoreType)
             {
-                if (mappingInfo.StoreTypeNameBase is not null)
-                {
-                    storeBase = NormalizeStoreBase(mappingInfo.StoreTypeNameBase);
-                }
-                else
-                {
-                    bool? unicode = null;
-                    storeBase = ParseStoreTypeName(mappingInfo.StoreTypeName, ref unicode, ref size, ref precision, ref scale);
-                    storeBase = storeBase is null ? null : NormalizeStoreBase(storeBase);
-                }
+                bool? unicode = null;
+                storeBase = ParseStoreTypeName(mappingInfo.StoreTypeName, ref unicode, ref size, ref precision, ref scale);
+                storeBase = storeBase is null ? null : NormalizeStoreBase(storeBase);
 
                 if (storeBase is null)
                 {
@@ -608,7 +601,9 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 OpenGaussScalarKind.Timestamp,
                 typeof(DateTime),
                 JsonDateTimeReaderWriter.Instance,
-                "timestamp without time zone",
+                precision is null
+                    ? "timestamp without time zone"
+                    : $"timestamp({precision}) without time zone",
                 DbType.DateTime2,
                 precision: precision);
         }
@@ -620,7 +615,9 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 OpenGaussScalarKind.TimestampTzDate,
                 typeof(DateTime),
                 JsonDateTimeReaderWriter.Instance,
-                "timestamp with time zone",
+                precision is null
+                    ? "timestamp with time zone"
+                    : $"timestamp({precision}) with time zone",
                 dbType: null,
                 precision: precision);
         }
@@ -632,7 +629,9 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 OpenGaussScalarKind.TimestampTzOffset,
                 typeof(DateTimeOffset),
                 JsonDateTimeOffsetReaderWriter.Instance,
-                "timestamp with time zone",
+                precision is null
+                    ? "timestamp with time zone"
+                    : $"timestamp({precision}) with time zone",
                 dbType: null,
                 precision: precision);
         }
@@ -652,7 +651,9 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 OpenGaussScalarKind.Time,
                 typeof(TimeOnly),
                 JsonTimeOnlyReaderWriter.Instance,
-                "time without time zone",
+                precision is null
+                    ? "time without time zone"
+                    : $"time({precision}) without time zone",
                 DbType.Time,
                 precision: precision);
         }
@@ -664,7 +665,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 OpenGaussScalarKind.Interval,
                 typeof(TimeSpan),
                 JsonTimeSpanReaderWriter.Instance,
-                "interval",
+                precision is null ? "interval" : $"interval({precision})",
                 dbType: null,
                 precision: precision);
         }
@@ -676,7 +677,9 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 OpenGaussScalarKind.TimeSpanTime,
                 typeof(TimeSpan),
                 JsonTimeSpanReaderWriter.Instance,
-                "time without time zone",
+                precision is null
+                    ? "time without time zone"
+                    : $"time({precision}) without time zone",
                 DbType.Time,
                 precision: precision);
         }

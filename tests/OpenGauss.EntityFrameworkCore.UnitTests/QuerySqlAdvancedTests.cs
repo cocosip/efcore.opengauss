@@ -1,0 +1,123 @@
+using System;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using OpenGaussConnector;
+
+namespace OpenGauss.EntityFrameworkCore.UnitTests
+{
+    public sealed class QuerySqlAdvancedTests
+    {
+        public static TheoryData<OpenGaussCompatibilityMode> Modes
+            => OptionsAndMappingsTests.Modes;
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Joins_subqueries_and_set_operations_translate_with_mode_quotes(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+
+            var innerJoin = context.Blogs
+                .Join(context.Posts, b => b.Id, p => p.BlogId, (b, p) => new { b.Name, p.Title })
+                .ToQueryString();
+            Assert.Contains("INNER JOIN", innerJoin, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains($"{quote}Blogs{quote}", innerJoin, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Posts{quote}", innerJoin, StringComparison.Ordinal);
+
+            var leftJoin = context.Blogs
+                .GroupJoin(context.Posts, b => b.Id, p => p.BlogId, (b, posts) => new { b, posts })
+                .SelectMany(x => x.posts.DefaultIfEmpty(), (x, post) => new { x.b.Name, PostTitle = post!.Title })
+                .ToQueryString();
+            Assert.Contains("LEFT JOIN", leftJoin, StringComparison.OrdinalIgnoreCase);
+
+            var correlated = context.Blogs
+                .Where(b => context.Posts.Any(p => p.BlogId == b.Id))
+                .ToQueryString();
+            Assert.Contains("EXISTS", correlated, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains($"{quote}b{quote}.{quote}Id{quote}", correlated, StringComparison.Ordinal);
+
+            var concat = context.Blogs.Select(b => new { Name = b.Name })
+                .Concat(context.Blogs.Where(b => b.Id > 5).Select(b => new { Name = b.Name }))
+                .ToQueryString();
+            Assert.Contains("UNION ALL", concat, StringComparison.OrdinalIgnoreCase);
+
+            var except = context.Blogs.Select(b => b.Name)
+                .Except(context.Blogs.Where(b => b.Id > 8).Select(b => b.Name))
+                .ToQueryString();
+            Assert.Contains("EXCEPT", except, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Include_grouping_aggregates_and_owned_shapes_translate(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+
+            var include = context.Blogs
+                .Include(b => b.Posts)
+                .Where(b => b.Posts.Count > 0)
+                .ToQueryString();
+            Assert.Contains($"{quote}Posts{quote}", include, StringComparison.Ordinal);
+            Assert.Contains("LEFT JOIN", include, StringComparison.OrdinalIgnoreCase);
+
+            var grouped = context.Posts
+                .GroupBy(p => p.BlogId)
+                .Select(g => new
+                {
+                    BlogId = g.Key,
+                    Count = g.Count(),
+                    MaxTitle = g.Max(p => p.Title),
+                    TotalBig = g.Sum(p => (decimal)p.Big)
+                })
+                .ToQueryString();
+            Assert.Contains("GROUP BY", grouped, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("count(*)", grouped, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("max(", grouped, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("sum(", grouped, StringComparison.OrdinalIgnoreCase);
+
+            var nullAndNullOrEmpty = context.Blogs
+                .Where(b => b.Url == null || string.IsNullOrEmpty(b.Url) && b.Name != "")
+                .ToQueryString();
+            Assert.Contains("IS NULL", nullAndNullOrEmpty, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("<> ''", nullAndNullOrEmpty, StringComparison.Ordinal);
+
+            var aggregatedEmpty = context.Blogs
+                .GroupBy(b => b.Active)
+                .Select(g => new { g.Key, Count = g.Count(), DistinctNames = g.Select(b => b.Name).Distinct().Count() })
+                .ToQueryString();
+            Assert.Contains("GROUP BY", aggregatedEmpty, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void FromSqlRaw_and_ef_parameter_modes_work_offline()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var raw = context.Blogs
+                .FromSqlRaw("SELECT * FROM \"Blogs\" WHERE \"Id\" > {0}", 3)
+                .Where(b => b.Active)
+                .ToQueryString();
+            Assert.Contains("SELECT * FROM \"Blogs\"", raw, StringComparison.Ordinal);
+            Assert.Contains("WHERE", raw, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("$1", raw, StringComparison.Ordinal);
+
+            var ids = new[] { 4, 5 };
+            var multi = context.Blogs
+                .Where(b => EF.MultipleParameters(ids).Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("IN (", multi, StringComparison.Ordinal);
+            Assert.Contains("@", multi, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Ef_parameter_single_array_mode_is_not_silently_rewritten_without_connector_array_contract()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var ids = new[] { 4, 5 };
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => context.Blogs.Where(b => EF.Parameter(ids).Contains(b.Id)).ToQueryString());
+            Assert.Contains("translate", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
+
+    }
+}

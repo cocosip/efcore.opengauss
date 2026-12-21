@@ -251,6 +251,51 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Null(mappings.FindMapping("USER-DEFINED"));
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Seed_data_operations_generate_insert_update_delete_sql(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var generator = context.GetService<IMigrationsSqlGenerator>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            string Q(string name) => $"{quote}{name}{quote}";
+
+            var insert = new InsertDataOperation
+            {
+                Table = "Blogs",
+                Columns = ["Id", "Name"],
+                Values = new object?[,] { { 7, "seed" } }
+            };
+            var update = new UpdateDataOperation
+            {
+                Table = "Blogs",
+                KeyColumns = ["Id"],
+                KeyValues = new object?[,] { { 7 } },
+                Columns = ["Name"],
+                Values = new object?[,] { { "updated" } }
+            };
+            var delete = new DeleteDataOperation
+            {
+                Table = "Blogs",
+                KeyColumns = ["Id"],
+                KeyValues = new object?[,] { { 7 } }
+            };
+
+            var insertSql = string.Join("\n", generator.Generate([insert], context.Model).Select(c => c.CommandText));
+            Assert.Contains($"INSERT INTO {Q("Blogs")}", insertSql, StringComparison.Ordinal);
+            Assert.Contains(Q("Id"), insertSql, StringComparison.Ordinal);
+            Assert.Contains("'seed'", insertSql, StringComparison.Ordinal);
+
+            var updateSql = string.Join("\n", generator.Generate([update], context.Model).Select(c => c.CommandText));
+            Assert.Contains($"UPDATE {Q("Blogs")}", updateSql, StringComparison.Ordinal);
+            Assert.Contains("'updated'", updateSql, StringComparison.Ordinal);
+            Assert.Contains("WHERE", updateSql, StringComparison.OrdinalIgnoreCase);
+
+            var deleteSql = string.Join("\n", generator.Generate([delete], context.Model).Select(c => c.CommandText));
+            Assert.Contains($"DELETE FROM {Q("Blogs")}", deleteSql, StringComparison.Ordinal);
+            Assert.Contains("WHERE", deleteSql, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static string Generate(IMigrationsSqlGenerator generator, MigrationOperation operation)
             => string.Join("\n", generator.Generate([operation], null).Select(c => c.CommandText));
     }

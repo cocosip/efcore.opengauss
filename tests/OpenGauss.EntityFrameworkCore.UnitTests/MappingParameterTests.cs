@@ -23,6 +23,16 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal(DbType.String, stringParameter.DbType);
             Assert.Equal("O'Reilly", stringParameter.Value);
 
+            var fixedStringMapping = source.FindMapping("character(5)")!;
+            var fixedStringParameter = Assert.IsType<OpenGaussParameter>(
+                fixedStringMapping.CreateParameter(command, "@fixed", "ab"));
+            Assert.Equal(DbType.String, fixedStringParameter.DbType);
+            Assert.Equal(5, fixedStringParameter.Size);
+            var varyingStringParameter = source.FindMapping("character varying(100)")!
+                .CreateParameter(command, "@varying", "text");
+            Assert.Equal(DbType.String, varyingStringParameter.DbType);
+            Assert.Equal(100, varyingStringParameter.Size);
+
             var intMapping = source.FindMapping(typeof(int))!;
             var nullParameter = intMapping.CreateParameter(command, "@n", null, nullable: true);
             Assert.Equal(DbType.Int32, nullParameter.DbType);
@@ -89,6 +99,48 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)));
             Assert.Throws<ArgumentException>(() =>
                 offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8))));
+        }
+
+        [Fact]
+        public void Precision_and_scale_are_preserved_on_mappings_and_parameters()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var numeric = source.FindMapping("numeric(4,2)")!;
+            var numericParameter = Assert.IsType<OpenGaussParameter>(
+                numeric.CreateParameter(command, "@n", 12.34m));
+            Assert.Equal("numeric(4,2)", numeric.StoreType);
+            Assert.Equal(DbType.Decimal, numericParameter.DbType);
+            Assert.Equal(4, numericParameter.Precision);
+            Assert.Equal(2, numericParameter.Scale);
+
+            var timestamp = source.FindMapping("timestamp(3) without time zone")!;
+            var timestampParameter = Assert.IsType<OpenGaussParameter>(
+                timestamp.CreateParameter(command, "@ts", new DateTime(2026, 1, 2, 3, 4, 5, 123, DateTimeKind.Unspecified)));
+            Assert.Equal("timestamp(3) without time zone", timestamp.StoreType);
+            Assert.Equal(3, timestampParameter.Precision);
+
+            var offset = source.FindMapping("timestamp(3) with time zone")!;
+            var offsetParameter = Assert.IsType<OpenGaussParameter>(
+                offset.CreateParameter(command, "@tstz", new DateTimeOffset(2026, 1, 2, 3, 4, 5, 123, TimeSpan.Zero)));
+            Assert.Equal("timestamp(3) with time zone", offset.StoreType);
+            Assert.Equal("timestamp with time zone", offsetParameter.DataTypeName);
+            Assert.Equal(3, offsetParameter.Precision);
+
+            var time = source.FindMapping("time(2) without time zone")!;
+            var timeParameter = Assert.IsType<OpenGaussParameter>(
+                time.CreateParameter(command, "@t", new TimeOnly(3, 4, 5, 123)));
+            Assert.Equal("time(2) without time zone", time.StoreType);
+            Assert.Equal(2, timeParameter.Precision);
+
+            var interval = source.FindMapping("interval(2)")!;
+            var intervalParameter = Assert.IsType<OpenGaussParameter>(
+                interval.CreateParameter(command, "@i", TimeSpan.FromSeconds(2)));
+            Assert.Equal("interval(2)", interval.StoreType);
+            Assert.Equal("interval", intervalParameter.DataTypeName);
+            Assert.Equal(2, intervalParameter.Precision);
         }
 
         [Fact]
