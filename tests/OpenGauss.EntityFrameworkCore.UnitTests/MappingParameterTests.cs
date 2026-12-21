@@ -1,0 +1,134 @@
+using System;
+using System.Data;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using OpenGaussConnector;
+
+namespace OpenGauss.EntityFrameworkCore.UnitTests
+{
+    public sealed class MappingParameterTests
+    {
+        [Fact]
+        public void Parameters_carry_explicit_types_nulls_and_converted_values()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var stringMapping = source.FindMapping(typeof(string))!;
+            var stringParameter = stringMapping.CreateParameter(command, "@s", "O'Reilly");
+            Assert.IsType<OpenGaussParameter>(stringParameter);
+            Assert.Equal(DbType.String, stringParameter.DbType);
+            Assert.Equal("O'Reilly", stringParameter.Value);
+
+            var intMapping = source.FindMapping(typeof(int))!;
+            var nullParameter = intMapping.CreateParameter(command, "@n", null, nullable: true);
+            Assert.Equal(DbType.Int32, nullParameter.DbType);
+            Assert.Equal(DBNull.Value, nullParameter.Value);
+            Assert.True(nullParameter.IsNullable);
+
+            var ulongMapping = source.FindMapping(typeof(ulong))!;
+            Assert.Equal("numeric(20,0)", ulongMapping.StoreType);
+            var ulongParameter = ulongMapping.CreateParameter(command, "@u", ulong.MaxValue);
+            Assert.Equal(DbType.Decimal, ulongParameter.DbType);
+            Assert.Equal(18446744073709551615m, ulongParameter.Value);
+
+            Assert.Equal(DbType.Boolean, source.FindMapping(typeof(bool))!.CreateParameter(command, "@b", true).DbType);
+            Assert.Equal(DbType.Binary, source.FindMapping(typeof(byte[]))!.CreateParameter(command, "@bin", new byte[] { 1, 2 }).DbType);
+            Assert.Equal(DbType.Guid, source.FindMapping(typeof(Guid))!.CreateParameter(command, "@g", Guid.Empty).DbType);
+            Assert.Equal(DbType.Date, source.FindMapping(typeof(DateOnly))!.CreateParameter(command, "@date", new DateOnly(2026, 1, 2)).DbType);
+            Assert.Equal(DbType.Time, source.FindMapping(typeof(TimeOnly))!.CreateParameter(command, "@time", new TimeOnly(3, 4, 5)).DbType);
+
+            var intervalParameter = source.FindMapping(typeof(TimeSpan))!.CreateParameter(command, "@i", TimeSpan.FromMinutes(2));
+            Assert.Equal("interval", Assert.IsType<OpenGaussParameter>(intervalParameter).DataTypeName);
+
+            var timestampMapping = source.FindMapping(typeof(DateTime))!;
+            var timestampParameter = timestampMapping.CreateParameter(command, "@ts", new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Unspecified));
+            Assert.Equal(DbType.DateTime2, timestampParameter.DbType);
+            Assert.Throws<InvalidCastException>(() =>
+                timestampMapping.CreateParameter(command, "@bad_utc", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)));
+
+            var offsetMapping = source.FindMapping(typeof(DateTimeOffset))!;
+            var offsetParameter = offsetMapping.CreateParameter(command, "@dto", new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+            Assert.Equal("timestamp with time zone", Assert.IsType<OpenGaussParameter>(offsetParameter).DataTypeName);
+            Assert.Throws<InvalidCastException>(() =>
+                offsetMapping.CreateParameter(command, "@bad_offset", new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8))));
+        }
+
+        [Fact]
+        public void Sql_literals_escape_strings_and_validate_temporal_kinds()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+
+            Assert.Equal("TRUE", source.FindMapping(typeof(bool))!.GenerateSqlLiteral(true));
+            Assert.Equal("42", source.FindMapping(typeof(int))!.GenerateSqlLiteral(42));
+            Assert.Equal("'O''Reilly'", source.FindMapping(typeof(string))!.GenerateSqlLiteral("O'Reilly"));
+            Assert.Throws<ArgumentException>(() =>
+                source.FindMapping(typeof(string))!.GenerateSqlLiteral("bad\0text"));
+            Assert.Equal("BYTEA E'\\\\x0102'", source.FindMapping(typeof(byte[]))!.GenerateSqlLiteral(new byte[] { 1, 2 }));
+            Assert.Equal("'00000000-0000-0000-0000-000000000000'::uuid",
+                source.FindMapping(typeof(Guid))!.GenerateSqlLiteral(Guid.Empty));
+            Assert.Equal("DATE '2026-01-02'",
+                source.FindMapping(typeof(DateOnly))!.GenerateSqlLiteral(new DateOnly(2026, 1, 2)));
+            Assert.Equal("TIME '03:04:05'",
+                source.FindMapping(typeof(TimeOnly))!.GenerateSqlLiteral(new TimeOnly(3, 4, 5)));
+            Assert.Equal("INTERVAL '120 seconds'",
+                source.FindMapping(typeof(TimeSpan))!.GenerateSqlLiteral(TimeSpan.FromMinutes(2)));
+
+            var timestamp = source.FindMapping(typeof(DateTime))!;
+            Assert.Equal("TIMESTAMP '2026-01-02 03:04:05'",
+                timestamp.GenerateSqlLiteral(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Unspecified)));
+            Assert.Throws<ArgumentException>(() =>
+                timestamp.GenerateSqlLiteral(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)));
+
+            var offset = source.FindMapping(typeof(DateTimeOffset))!;
+            Assert.Equal("TIMESTAMPTZ '2026-01-02 03:04:05+00:00'",
+                offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)));
+            Assert.Throws<ArgumentException>(() =>
+                offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8))));
+        }
+
+        [Fact]
+        public void Primitive_collection_contains_and_tag_comments_generate_sql()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var ids = new[] { 1, 2, 3 };
+            var sql = context.Blogs
+                .TagWith("provider-test")
+                .Where(b => ids.Contains(b.Id))
+                .ToQueryString();
+
+            Assert.Contains("-- provider-test", sql, StringComparison.Ordinal);
+            Assert.Contains("IN (", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("@", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("$1", sql, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Collection_parameter_modes_generate_in_predicates()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var ids = new[] { 1, 2, 3 };
+
+            var constantSql = context.Blogs
+                .Where(b => EF.Constant(ids).Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("IN (1, 2, 3)", constantSql, StringComparison.Ordinal);
+
+            var multipleSql = context.Blogs
+                .Where(b => EF.MultipleParameters(ids).Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("IN (", multipleSql, StringComparison.Ordinal);
+            Assert.Contains("@", multipleSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("$1", multipleSql, StringComparison.Ordinal);
+
+            var emptySql = context.Blogs
+                .Where(b => Array.Empty<int>().Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("WHERE", emptySql, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+}

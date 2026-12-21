@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenGauss.EntityFrameworkCore.UnitTests/OpenGauss.EntityFrameworkCore.UnitTests.csproj" />
+    <Project Path="tests/OpenGauss.EntityFrameworkCore.FunctionalTests/OpenGauss.EntityFrameworkCore.FunctionalTests.csproj" />
+    <Project Path="tests/OpenGauss.EntityFrameworkCore.SpecificationTests/OpenGauss.EntityFrameworkCore.SpecificationTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using OpenGauss.EntityFrameworkCore.Design;
+using OpenGauss.EntityFrameworkCore.Infrastructure;
+using OpenGauss.EntityFrameworkCore.Internal;
+using OpenGauss.EntityFrameworkCore.Metadata;
+using OpenGaussConnector;
+
+namespace OpenGauss.EntityFrameworkCore.UnitTests
+{
+    public sealed class OptionsAndMappingsTests
+    {
+        private static readonly OpenGaussCompatibilityMode[] ConcreteModes =
+        [
+            OpenGaussCompatibilityMode.PG,
+            OpenGaussCompatibilityMode.A,
+            OpenGaussCompatibilityMode.B,
+            OpenGaussCompatibilityMode.C,
+            OpenGaussCompatibilityMode.D
+        ];
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void UseOpenGauss_derives_explicit_mode_from_callback(OpenGaussCompatibilityMode mode)
+        {
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto), o => o.CompatibilityMode(mode))
+                .Options;
+
+            var extension = options.FindExtension<OpenGaussOptionsExtension>();
+            Assert.NotNull(extension);
+            Assert.Equal(mode, extension!.CompatibilityMode);
+            Assert.Contains($"CompatibilityMode={mode}", extension.Info.LogFragment, StringComparison.Ordinal);
+            using var context = new TestContext(mode, viaCallback: true);
+            Assert.True(context.Database.IsOpenGauss());
+
+            var debugInfo = new Dictionary<string, string>();
+            extension.Info.PopulateDebugInfo(debugInfo);
+            Assert.Equal(mode.ToString(), debugInfo["OpenGauss.EntityFrameworkCore:CompatibilityMode"]);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void UseOpenGauss_derives_mode_from_connection_string(OpenGaussCompatibilityMode mode)
+        {
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(mode))
+                .Options;
+
+            Assert.Equal(mode, options.FindExtension<OpenGaussOptionsExtension>()!.CompatibilityMode);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void UseOpenGauss_derives_mode_from_supplied_connection(OpenGaussCompatibilityMode mode)
+        {
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(new OpenGaussConnection(TestContext.ConnectionString(mode)))
+                .Options;
+
+            Assert.Equal(mode, options.FindExtension<OpenGaussOptionsExtension>()!.CompatibilityMode);
+        }
+
+        [Fact]
+        public void UseOpenGauss_defaults_to_pg_for_auto()
+        {
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto))
+                .Options;
+            Assert.Equal(OpenGaussCompatibilityMode.PG, options.FindExtension<OpenGaussOptionsExtension>()!.CompatibilityMode);
+        }
+
+        [Fact]
+        public void CompatibilityMode_is_immutable_and_validated()
+        {
+            var builder = new DbContextOptionsBuilder();
+            builder.UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto), o =>
+            {
+                o.CompatibilityMode(OpenGaussCompatibilityMode.B);
+                o.CommandTimeout(17);
+            });
+            var options = builder.Options;
+            var extension = options.FindExtension<OpenGaussOptionsExtension>()!;
+            Assert.Equal(OpenGaussCompatibilityMode.B, extension.CompatibilityMode);
+            Assert.Equal(17, extension.CommandTimeout);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DbContextOptionsBuilder().UseOpenGauss(
+                    TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto),
+                    o => o.CompatibilityMode(OpenGaussCompatibilityMode.Auto)));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DbContextOptionsBuilder().UseOpenGauss(
+                    TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto),
+                    o => o.CompatibilityMode((OpenGaussCompatibilityMode)999)));
+        }
+
+        [Fact]
+        public void Service_provider_key_includes_mode()
+        {
+            var pg = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG)).Options
+                .FindExtension<OpenGaussOptionsExtension>()!;
+            var pg2 = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG)).Options
+                .FindExtension<OpenGaussOptionsExtension>()!;
+            var b = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.B)).Options
+                .FindExtension<OpenGaussOptionsExtension>()!;
+
+            Assert.True(pg.Info.ShouldUseSameServiceProvider(pg2.Info));
+            Assert.False(pg.Info.ShouldUseSameServiceProvider(b.Info));
+            Assert.Equal(pg.CompatibilityMode.GetHashCode(), pg.Info.GetServiceProviderHashCode());
+            Assert.Equal(b.CompatibilityMode.GetHashCode(), b.Info.GetServiceProviderHashCode());
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Sql_generation_helper_uses_mode_identifier_quotes(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var helper = context.GetService<ISqlGenerationHelper>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+
+            Assert.Equal($"{quote}a{quote}{quote}b{quote}", helper.DelimitIdentifier("a" + quote + "b"));
+            Assert.Equal($"{quote}schema{quote}.{quote}table{quote}",
+                helper.DelimitIdentifier("table", "schema"));
+
+            var builder = new System.Text.StringBuilder();
+            helper.DelimitIdentifier(builder, "x" + quote + "y");
+            Assert.Equal($"{quote}x{quote}{quote}y{quote}", builder.ToString());
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Create_script_is_mode_aware_and_uses_serial_keys(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var script = context.GetService<IRelationalDatabaseCreator>().GenerateCreateScript();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+
+            Assert.Contains($"{quote}Blogs{quote}", script, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Posts{quote}", script, StringComparison.Ordinal);
+            Assert.Contains("serial", script, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("bigserial", script, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("numeric(20,0)", script, StringComparison.OrdinalIgnoreCase);
+            if (mode != OpenGaussCompatibilityMode.B)
+            {
+                Assert.DoesNotContain("`Blogs`", script, StringComparison.Ordinal);
+            }
+        }
+
+        [Fact]
+        public void Type_mappings_match_contract()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var model = context.Model;
+            var blog = model.FindEntityType(typeof(Blog))!;
+            var post = model.FindEntityType(typeof(Post))!;
+
+            var idMapping = blog.FindProperty(nameof(Blog.Id))!.GetRelationalTypeMapping();
+            Assert.Equal("integer", idMapping.StoreType);
+            Assert.Equal(
+                OpenGaussValueGenerationStrategyConventionSerial(),
+                blog.FindProperty(nameof(Blog.Id))![OpenGaussAnnotationNames.ValueGenerationStrategy]);
+
+            var bigMapping = post.FindProperty(nameof(Post.Id))!.GetRelationalTypeMapping();
+            Assert.Equal("bigint", bigMapping.StoreType);
+
+            var unsigned = post.FindProperty(nameof(Post.Big))!.GetRelationalTypeMapping();
+            Assert.Equal("numeric(20,0)", unsigned.StoreType);
+            Assert.Equal(System.Data.DbType.Decimal, unsigned.DbType);
+
+            Assert.Equal("character varying(100)", blog.FindProperty(nameof(Blog.Name))!.GetRelationalTypeMapping().StoreType);
+            Assert.Equal("bytea", blog.FindProperty(nameof(Blog.Blob))!.GetRelationalTypeMapping().StoreType);
+            Assert.Equal("uuid", blog.FindProperty(nameof(Blog.Key))!.GetRelationalTypeMapping().StoreType);
+
+            var tag = model.FindEntityType(typeof(Tag))!;
+            Assert.Equal("smallint", tag.FindProperty(nameof(Tag.Id))!.GetRelationalTypeMapping().StoreType);
+            Assert.Equal(ValueGenerated.OnAdd, post.FindProperty(nameof(Post.Id))!.ValueGenerated);
+
+            var helper = context.GetService<ISqlGenerationHelper>();
+            var unsignedLiteral = unsigned.GenerateSqlLiteral(ulong.MaxValue);
+            Assert.Equal("18446744073709551615", unsignedLiteral);
+            Assert.Contains("numeric", unsigned.StoreType, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Design_time_services_resolve_and_generate_mode_aware_configuration()
+        {
+            var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+            services.AddLogging();
+            services.AddEntityFrameworkDesignTimeServices();
+            new OpenGaussDesignTimeServices().ConfigureDesignTimeServices(services);
+            using var provider = services.BuildServiceProvider();
+
+            var factory = provider.GetService<Microsoft.EntityFrameworkCore.Scaffolding.IDatabaseModelFactory>();
+            var generator = provider.GetService<Microsoft.EntityFrameworkCore.Scaffolding.IProviderConfigurationCodeGenerator>();
+            Assert.NotNull(factory);
+            Assert.NotNull(generator);
+
+            var connectionString = TestContext.ConnectionString(OpenGaussCompatibilityMode.B);
+            var fragment = generator!.GenerateUseProvider(connectionString, null);
+            var closure = Assert.IsType<Microsoft.EntityFrameworkCore.Design.NestedClosureCodeFragment>(fragment.Arguments[1]);
+            Assert.Equal("options", closure.Parameter);
+            Assert.Equal(nameof(OpenGaussDbContextOptionsBuilder.CompatibilityMode), closure.MethodCalls[0].Method);
+            Assert.Equal(OpenGaussCompatibilityMode.B, closure.MethodCalls[0].Arguments[0]);
+        }
+
+        private static string OpenGaussValueGenerationStrategyConventionSerial()
+            => OpenGauss.EntityFrameworkCore.Metadata.Conventions.OpenGaussValueGenerationStrategyConvention.SerialStrategy;
+
+        public static TheoryData<OpenGaussCompatibilityMode> Modes => new(ConcreteModes);
+    }
+}

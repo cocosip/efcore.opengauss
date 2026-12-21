@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - 'efcore/8.0'
+      - 'efcore/9.0'
+      - 'efcore/10.0'
+  pull_request:
+    branches:
+      - 'efcore/8.0'
+      - 'efcore/9.0'
+      - 'efcore/10.0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-release-gate:
+    name: Offline release gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore and test default solution
+        run: dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release -m:1 -nr:false
+
+      - name: Pack provider
+        run: dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo
+
+      - name: Verify package shape and isolated consumer
+        shell: pwsh
+        run: ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg -RunConsumer
+
+      - name: Live tests are opt-in
+        run: dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release
