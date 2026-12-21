@@ -8,7 +8,7 @@ Start with the [design document](efcore-opengauss-design.md) for architecture, v
 | [Design Document](efcore-opengauss-design.md) | Architecture, branch/version rules, contracts, testing and release strategy |
 | [Feature Inventory](efcore-opengauss-feature-inventory.md) | Stable feature IDs, priorities, acceptance criteria and feature state |
 | [Development Progress](efcore-opengauss-development-progress.md) | Milestones, work breakdown, per-branch checklists, evidence and blockers |
-| [OpenGaussConnector ADO.NET Issues](opengauss-connector-issues.md) | Confirmed connector gaps and provider-side workarounds for user/driver fixes |
+| [OpenGaussConnector ADO.NET Issues](opengauss-connector-issues.md) | Corrected connector findings, live conclusions and working-tree fixes from the connector review |
 
 Repository collaboration rules for agents and contributors are in [AGENTS.md](../AGENTS.md).
 

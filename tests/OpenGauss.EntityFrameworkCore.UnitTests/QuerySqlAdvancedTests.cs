@@ -110,7 +110,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
 
         [Fact]
-        public void Ef_parameter_single_array_mode_is_not_silently_rewritten_without_connector_array_contract()
+        public void Ef_parameter_single_array_mode_is_deferred_until_provider_array_mapping_lands()
         {
             using var context = new TestContext(OpenGaussCompatibilityMode.PG);
             var ids = new[] { 4, 5 };

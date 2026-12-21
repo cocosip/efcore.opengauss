@@ -103,19 +103,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
 
             base.ConfigureParameter(parameter);
 
-            if (Parameters.DbType is null)
-            {
-                switch (_kind)
-                {
-                    case OpenGaussScalarKind.TimestampTzDate:
-                    case OpenGaussScalarKind.TimestampTzOffset:
-                        openGaussParameter.DataTypeName = "timestamp with time zone";
-                        break;
-                    case OpenGaussScalarKind.Interval:
-                        openGaussParameter.DataTypeName = "interval";
-                        break;
-                }
-            }
+            openGaussParameter.DataTypeName = StoreType;
 
             if (Precision is { } precision)
             {

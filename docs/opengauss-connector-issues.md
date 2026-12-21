@@ -1,261 +1,172 @@
 # OpenGaussConnector ADO.NET Issues for the EF Core Provider
 
-Status date: 2026-12-21. Reference connector: `OpenGaussConnector` 0.1.0
-(`src/OpenGaussConnector` in `cocosip/opengauss-connector-dotnet`). The provider
-calls only public connector APIs; none of the connector sources were modified by
-this repository. The findings below are drive-level gaps or behavior that the EF
-Core 10 provider cannot fix without either changing connector code or relying on
-internal APIs (which the provider does not do).
+Status date: 2026-12-21. Reference connector: `OpenGaussConnector` 0.1.0 plus the
+connector working-tree fixes described below (`cocosip/opengauss-connector-dotnet`).
+The provider calls connector public APIs; none of the EF Core provider sources
+need to change to work around an unfixed connector issue in this document.
 
-## Summary
+## Bottom line for EF Core development
 
-| ID | Severity for EF provider | State | Impact | Required owner/fix |
-| --- | --- | --- | --- | --- |
-| CONN-ISSUE-01 | Medium | Confirmed by source/probe | Fixed-length `DbType` values are sent as `Text`, and `DataTypeName` modifiers are not resolved | Connector: map fixed-length types and normalize explicit type names |
-| CONN-ISSUE-02 | High if both properties are set | Confirmed by source/probe | `DataTypeName` loses to a previously set `DbType`/`OpenGaussDbType`; `DbType` ignores `DataTypeName`; typed names such as `character varying(100)` or `timestamp(3) with time zone` resolve to no handler | Connector: make explicit `DataTypeName` authoritative and parse modifiers |
-| CONN-ISSUE-03 | Medium for B-mode extensions | Confirmed by source | B-mode handler resolver knows `uint1/2/4/8`, `year`, `varbinary/bin`, blob types, but the public enum/type-name table does not expose them | Connector: expose public enum/type mappings and conversions, or document unsupported |
-| CONN-ISSUE-04 | Low (provider works around it) | Confirmed by source/probe | Public `DbType.SByte/UInt16/UInt32/UInt64` setters throw `NotSupportedException` | Connector decision; provider already uses signed/numeric mappings and converters |
-| CONN-ISSUE-05 | Later extension scope | Confirmed by source/reference docs | Custom type-handler registration is internal-only, so EF cannot support connector extension types safely | Connector: publish supported type-handler registration API |
-| CONN-ISSUE-06 | Medium for reverse engineering | Known connector/openGauss limitation | `server_version` reports 9.2.4 and identity metadata is incomplete; serial/nextval recognition needs catalog/default inspection | Connector: expose resolved capability/identity metadata (or document GetSchema limits); provider currently inspects ordinary public catalog SQL |
-| CONN-ISSUE-07 | To verify live | Open | Savepoint/identifier quoting in the connector always uses double quotes when quoting is required; B-mode quoting contract must be confirmed before claiming arbitrary savepoint names | Connector/EF live test in B mode; EF-generated savepoint names are simple identifiers |
-| CONN-ISSUE-08 | Medium for primitive collections / native arrays | Confirmed by source | Connector has internal array handlers and a provider-specific `OpenGaussDbType.Array` flag, but no `DbType`/`DataTypeName` array mapping and no explicit array-name resolution; EF10 `EF.Parameter(int[])` cannot be sent as one array parameter through the provider-neutral ADO contract | Connector: define public typed array parameter/type-name contract; provider then supports native arrays and `EF.Parameter` |
+The original review contained two false blockers and several overstated claims.
+After re-checking the connector source and running live probes/tests on openGauss
+7.0.0 in PG (`appdb`), A (`appdb_a`) and B (`appdb_b`):
 
-## CONN-ISSUE-01: Fixed-length DbType and explicit type-name precision
+- **CONN-ISSUE-01 to 04, 06 and 07 were real connector defects/gaps and are fixed
+  in the connector working tree.** The provider can continue development without
+  waiting for connector changes.
+- **CONN-ISSUE-05 was not a missing public API.** `AddTypeResolverFactory` is a
+  public `IOpenGaussTypeMapper` member and the factory/resolver/handler base types
+  are public (they live under `.Internal.TypeHandling`, so their stability is not
+  promised). Shipping extension packages already use this surface.
+- **CONN-ISSUE-08 was not a connector blocker.** Public array parameters and
+  `DataTypeName = "integer[]"` were already supported and live-tested. Native array
+  support in EF Core is a provider-side deferred feature, not a connector defect.
 
-**Observations**
+The EF Core provider can continue implementing and testing these areas now:
 
-- `src/OpenGaussConnector/TypeMapping/GlobalTypeMapper.cs`, `DbTypeToOpenGaussDbType`:
-  `DbType.AnsiStringFixedLength` and `DbType.StringFixedLength` both map to
-  `OpenGaussDbType.Text`. `DbType.String` and `DbType.AnsiString` also map to
-  `Text`. No `Varchar`/`Char` mapping is selected for finite-size or fixed-size
-  strings.
-- The same table maps `DbType.StringFixedLength` parameters to the text type
-  handler, so parameter `Size` is not enough to select the `character(n)` or
-  `character varying(n)` handler.
-- `OpenGaussParameter.DataTypeName` can express `"character"` or
-  `"character varying"` without a modifier, but `BuiltInTypeHandlerResolver.ResolveByDataTypeName`
-  matches exact strings only; it does not strip `(n)`, `(p)`, `(p,s)`, or array
-  suffixes. An explicit typed name with a modifier returns no handler.
+1. Scalar mappings and parameter configuration, including explicit type names
+   with modifiers such as `character varying(100)`, `numeric(10,2)` and
+   `timestamp(3) with time zone`.
+2. Standard unsigned CLR values through `DbType.SByte`, `UInt16`, `UInt32` and
+   `UInt64`; connector mappings are now cross-mode safe. Provider converters can
+   remain or be simplified later.
+3. Native arrays and `EF.Parameter(array)` on the provider side. Connector accepts
+   `OpenGaussDbType.Array | element` and element type names; no new connector
+   contract is required.
+4. B-mode extension types (`uint1/2/4/8`, `year`, `varbinary/binary`, blob types):
+   public enum values and type-name mappings now exist, and explicit enum/DTO
+   roundtrips pass live in B mode.
+5. Reverse engineering and identity handling. Connector now reports identity
+   columns through both `GetColumnSchema()`/`GetSchemaTable()` and
+   `GetSchema("Columns")`; the provider may keep or later replace its catalog SQL.
+6. B-mode savepoints. Connector quotes savepoint names with mode-aware syntax.
+7. Custom provider extensions may use the existing public resolver-factory API,
+   accepting that its namespace is currently `Internal`; no public-API wait is
+   required for development.
 
-**Probe (public API only, connector 0.1.0)**
+## Corrected issue status
 
-```
-new OpenGaussParameter("@p", DbType.StringFixedLength)
-    -> OpenGaussDbType=Text, DataTypeName=text, DbType=String
-```
+| ID | Original claim | Verified conclusion | Connector state (2026-12-21 working tree) |
+| --- | --- | --- | --- |
+| CONN-ISSUE-01 | Fixed-length `DbType` maps to `Text`; explicit type modifiers do not resolve | Confirmed: both were real | Fixed: fixed-length `DbType` maps to `char`; built-in type names are parsed for aliases, numeric modifiers, time-zone modifiers and array suffixes. Protocol limit: Parse/Bind carries parameter OIDs, not typmods, so exact `(n)/(p,s)` enforcement still depends on column context or SQL casts. |
+| CONN-ISSUE-02 | `DataTypeName` loses to prior `DbType`, getters disagree, null handler dereferences | Core precedence/getter defect confirmed; null-handler dereference claim was false | Fixed: `DataTypeName`, `DbType` and `OpenGaussDbType` are mutually consistent on assignment; getters reflect built-in mappings (unknown custom names report `Object`/`Unknown`); unknown/invalid names throw `NotSupportedException`. |
+| CONN-ISSUE-03 | B-mode types are in resolver but not public enum/type table | Confirmed as public-surface gap, not missing handlers | Fixed: public enum members and bidirectional type-name/display mappings added. B-only types are explicit (`OpenGaussDbType.UInt1`, `DataTypeName="uint1"`, etc.); standard CLR/DbType mappings remain cross-mode types rather than auto-selecting B-only types. |
+| CONN-ISSUE-04 | Unsigned `DbType` setters throw and `ushort` value inference fails | Confirmed behavior; design gap | Fixed: `SByte -> smallint`, `UInt16 -> integer`, `UInt32 -> bigint`, `UInt64 -> numeric(20,0)`; CLR inference and roundtrips (including maxima) are covered. |
+| CONN-ISSUE-05 | No public custom type-handler registration | **Not correct as written.** The registration API is public; types are under `Internal` namespaces and lack a stability promise | No connector blocker. Optional API governance/documentation task only. |
+| CONN-ISSUE-06 | `server_version` 9.2.4 hides features; identity metadata incomplete | Partly confirmed. `server_version` remains 9.2.4 and identity was missing from `GetColumnSchema`/`GetSchemaTable`; product version/compatibility mode are public (`OpenGaussVersion`, `CompatibilityMode`, `LongServerVersion`) | Identity fixed in column schema: `IsIdentity` and `IsAutoIncrement` now report openGauss identity columns in PG/A/B; `GetSchema("Columns")` was already available. |
+| CONN-ISSUE-07 | B-mode savepoint quoting always uses double quotes | Confirmed live: `SAVEPOINT "a;b"` fails in B mode; PG/A are fine | Fixed: mode-aware quoting uses backticks in B and double quotes otherwise; live special-name savepoint tests pass in PG/A/B. openGauss 7.0.0 B mode itself rejects doubled-backtick identifiers, so names containing a backtick are rejected by the connector with a clear `NotSupportedException` instead of sending invalid SQL. |
+| CONN-ISSUE-08 | No DataTypeName array resolution; EF cannot send array through ADO contract | **Not correct as connector blocker.** `DataTypeName="integer[]"`, `OpenGaussDbType.Array | element` and CLR array inference were already supported and tested | No connector fix required. EF native arrays/`EF.Parameter(array)` remain a provider-side feature scope decision. |
 
-**Impact on this provider**
+## Key evidence and boundaries
 
-- DDL is generated correctly as `character(n)`/`character varying(n)`.
-- Parameter creation uses `DbType.String` plus `Size`, and the server normally
-  coerces text to the target column. That is not equivalent to binding a
-  `character(n)` parameter for every comparison/cast, and fixed-length trailing
-  space/NULL behavior must be verified in each openGauss compatibility mode.
-- The provider cannot fix this through `DataTypeName` alone because of
-  CONN-ISSUE-02 and the exact-name resolver gap.
+### CONN-ISSUE-01: fixed-length types and explicit modifiers
 
-**Suggested connector fix**
+- `DbType.StringFixedLength` and `DbType.AnsiStringFixedLength` now map to
+  `OpenGaussDbType.Char`; `OpenGaussDbType.Char` displays as `character`.
+- Explicit names are normalized before handler lookup: common aliases
+  (`int4`, `varchar`, `timestamptz`, `bpchar`, etc.), whitespace/case, numeric
+  modifiers such as `numeric(10,2)`, time-zone forms such as
+  `timestamp(3) with time zone`, and array suffixes such as `varchar(10)[]`.
+- PostgreSQL's extended-query Parse message specifies parameter type OIDs; Bind
+  supplies values, not type typmods. Therefore `character(5)` selects the
+  `character` handler and binds the value, but enforcing/preserving exact length
+  semantics still requires the target column or an explicit server cast. Tests
+  assert the selected server base type, not that the wire protocol carries `(5)`.
+- Invalid modifiers or unknown names now fail with `NotSupportedException`
+  rather than a null handler dereference.
 
-1. Map `DbType.StringFixedLength` and `DbType.AnsiStringFixedLength` to
-   `OpenGaussDbType.Char` (and `DbType.AnsiString`/`String` with a bounded size to
-   `Varchar` if the ADO contract is intended to preserve size).
-2. Parse explicit type names into base name + typmod: strip
-   whitespace/case-insensitive `(p[,s])` and array modifiers before handler lookup;
-   retain the original name for the wire parameter type OID/typmod where supported.
-3. Add connector unit tests for `DbType.StringFixedLength`, `DbType.AnsiStringFixedLength`,
-   `DataTypeName = "character varying(100)"`, `"character(5)"`, `"numeric(10,2)"`,
-   `"timestamp(3) with time zone"`, and invalid/unknown names (clear
-   `NotSupportedException`, never null-handler dereference).
+### CONN-ISSUE-02: parameter precedence
 
-## CONN-ISSUE-02: `DataTypeName` precedence and unresolved modifiers
+- Setting `DataTypeName` clears a previously set `DbType`/`OpenGaussDbType`;
+  setting either `DbType` or `OpenGaussDbType` clears an explicit `DataTypeName`.
+  Setting a value does not override an explicit type.
+- `DbType`/`OpenGaussDbType`/`DataTypeName` getters now agree for built-in names;
+  unknown custom names report `DbType.Object` and `OpenGaussDbType.Unknown`.
+- Assignment-order and unknown/invalid-name tests cover both non-generic and
+  normal execution paths.
 
-**Observations**
+### CONN-ISSUE-03 and CONN-ISSUE-04: B-mode and unsigned types
 
-- `OpenGaussParameter.ResolveHandler` chooses in this order:
-  `_opengaussDbType`, then `_dataTypeName`, then value inference. Setting
-  `DataTypeName` after `DbType` clears the cached `Handler` but leaves
-  `_opengaussDbType`, so the explicit name is ignored.
-- `OpenGaussParameter.DbType` returns the type inferred from `_opengaussDbType`
-  or `_value`; it does not consult `_dataTypeName`.
-- Setting `DataTypeName` to a typed name with modifiers can yield a null handler
-  from `ResolveByDataTypeName`; `OpenGaussParameter.ResolveHandler` does not
-  validate that result before `Bind` dereferences `Handler`.
+- New public enum values: `UInt1`, `UInt2`, `UInt4`, `UInt8`, `Year`, `Varbinary`,
+  `Binary`, `TinyBlob`, `MediumBlob`, `LongBlob`, with matching DataTypeName and
+  DbType display mappings.
+- Standard unsigned mappings are deliberately cross-mode safe; they do not
+  silently select B-only types. B-mode-only types are selected explicitly by
+  public enum or `DataTypeName`.
+- Note for provider mapping code: default EF integer mapping is
+  `sbyte/byte/short -> smallint`, `ushort/int -> integer`,
+  `uint/long -> bigint`, and `ulong -> numeric(20,0)`. Existing provider
+  converters are compatible and no longer necessary for connector support.
 
-**Probes (public API only, connector 0.1.0)**
+### CONN-ISSUE-05: extension registration is public
 
-```
-new OpenGaussParameter("@p", 42) { DataTypeName = "text" }
-    -> DbType=Int32 (inferred from value), DataTypeName=text
+`IOpenGaussTypeMapper.AddTypeResolverFactory` is public, and
+`TypeHandlerResolverFactory`, `TypeHandlerResolver`, `TypeMappingInfo`,
+`OpenGaussTypeHandler` and `PhysicalConnector` are public. They sit in
+`Internal` namespaces. `OpenGaussConnector.NodaTime`, Json.NET, GeoJSON and
+NetTopologySuite packages already implement/use this surface. Treat it as a
+public-but-unstable extension point, not as an unavailable API.
 
-new OpenGaussParameter("@p", 42) { DbType = DbType.Int32, DataTypeName = "text" }
-    -> DbType=Int32, OpenGaussDbType=Integer, DataTypeName=text
-```
+### CONN-ISSUE-06: version and identity metadata
 
-Both probes show that `DataTypeName` is not reflected in the ADO `DbType` and
-that a prior `DbType` wins handler resolution.
+- `PostgreSqlVersion`/`ServerVersion` still reflect the server's reported
+  `9.2.4`; the connector does not rewrite server-reported compatibility versions.
+- `OpenGaussVersion` (parsed from `SELECT version()`), `LongServerVersion` and
+  `CompatibilityMode` are public. Provider code should use these rather than
+  making openGauss feature decisions from `PostgreSqlVersion`.
+- Identity detection now uses the column's `information_schema.columns.is_identity`
+  value for openGauss and PostgreSQL 10+, sets `IsIdentity`, and treats identity
+  columns as auto-increment. `GetSchema("Columns")` already exposed the identity
+  metadata columns.
 
-**Provider workaround and remaining risk**
+### CONN-ISSUE-07: savepoint quoting
 
-- `OpenGaussScalarTypeMapping.ConfigureParameter` sets `DataTypeName` only for
-  mappings whose `DbType` is null (`TimestampTzDate`, `TimestampTzOffset`,
-  `Interval`). It does not combine a non-null `DbType` with a conflicting
-  `DataTypeName` in a way that changes existing behavior.
-- `timestamp with time zone` and `interval` are sent without `(precision)` in the
-  explicit name; parameter precision is also set separately. Per-mode binding of
-  precision and fixed-length values therefore needs live confirmation after the
-  connector fixes explicit type-name handling.
+- `Save`, `Rollback` and `Release` now share a mode-aware quoting helper:
+  backticks in B mode, double quotes otherwise.
+- Live tests cover names needing quoting (`a;b`, `MixedCase`, spaces, quotes) in
+  PG, A and B. An embedded backtick in a B-mode savepoint name is rejected by
+  the live openGauss 7.0.0 server even with MySQL doubled-backtick quoting
+  (verified directly with server-side `gsql` as well); the connector now raises
+  a clear `NotSupportedException` before sending. PG/A still accept such names.
 
-**Suggested connector fix**
+### CONN-ISSUE-08: arrays are available
 
-1. Define and test precedence: setting `DataTypeName` should clear
-   `_opengaussDbType`/handler (or handler resolution should prefer explicit
-   `DataTypeName`); `DbType`/`OpenGaussDbType` getters should reflect the resolved
-   handler or return `DbType.Object` when only a custom type name is known.
-2. Normalize type names as in CONN-ISSUE-01 and throw a clear
-   `NotSupportedException`/`ArgumentException` when an explicit name has no
-   handler instead of allowing a null dereference.
-3. Add tests for both assignment orders and null parameter values (`DBNull.Value`)
-   with explicit `DataTypeName`, including `timestamp with time zone` and
-   `interval`.
-
-## CONN-ISSUE-03: B-mode types are in the resolver but not the public mapping surface
-
-**Observations**
-
-- `src/OpenGaussConnector/TypeMapping/BuiltInTypeHandlerResolver.cs` has explicit
-  `ResolveByDataTypeName` branches for openGauss B-mode types:
-  `uint1`, `uint2`, `uint4`, `uint8`, `year`, `varbinary`, `binary`, `tinyblob`,
-  `mediumblob`, and `longblob`.
-- `Types/OpenGaussDbType.cs` has no corresponding public enum members, and
-  `GlobalTypeMapper.OpenGaussDbTypeToDataTypeName` does not map them. The
-  `DbTypeToOpenGaussDbType` table rejects unsigned `DbType` values.
-- As a result, a user can only reach these handlers through an untyped
-  `DataTypeName` string (with the limitations in CONN-ISSUE-02); the provider
-  cannot declare a typed mapping for them through the public enum.
-
-**Provider decision**
-
-The current EF10 vertical slice intentionally maps only the cross-mode scalar
-contract (standard integer signed types, `ulong` as `numeric(20,0)`, standard
-text/binary/Guid/temporal types). B-mode unsigned/binary/blob/year types are not
-claimed and native arrays remain deferred.
-
-**Suggested connector fix (if B-mode extensions are in scope)**
-
-Add public `OpenGaussDbType` values and bidirectional type-name/`DbType` mappings
-for the resolver's B-mode types, document the CLR representation and conversions,
-and add connector tests covering parameter write/read and `uint64`/very large
-values. Until then, document these types as connector-only.
-
-## CONN-ISSUE-04: Unsigned standard `DbType` setters are rejected
-
-**Observation**
-
-`GlobalTypeMapper.DbTypeToOpenGaussDbType` returns `null` for `DbType.SByte`,
-`DbType.UInt16`, `DbType.UInt32`, and `DbType.UInt64`. `OpenGaussParameter.DbType`
-then throws `NotSupportedException: The parameter type DbType.UInt16 isn't
-supported by PostgreSQL or OpenGauss`. A `ushort` value alone reports
-`DbType.Object`.
-
-**Provider workaround**
-
-`OpenGaussTypeMappingSource` maps the CLR unsigned types through checked
-converters to signed provider types (`byte`/`sbyte`/`ushort` -> `smallint`,
-`uint` -> `integer`, `ulong` -> `numeric(20,0)` with a decimal converter) and
-tests those parameter values. This is safe for the supported CLR ranges, but the
-connector has no direct ADO.NET unsigned mapping.
-
-**Suggested connector decision**
-
-Either add public unsigned mappings (preferring the existing B-mode `uint1/2/4/8`
-handlers where the server mode supports them, with clear cross-mode behavior) or
-document the signed/provider-type workaround as the supported ADO contract.
-
-## CONN-ISSUE-05: No public custom type-handler registration
-
-The connector documents a custom type-handler registration surface using
-`Internal` namespace types. The provider does not reference internals or use
-reflection to reach it. Before EF Core extension types (arrays, JSON/JSONB,
-enums/composites, NodaTime, etc.) can be supported, the connector needs a
-public, versioned registration surface (or a public provider-facing type-mapping
-API). The current provider only maps connector-supported scalars and rejects
-unsupported store types.
-
-## CONN-ISSUE-06: Catalog/identity metadata limitations for reverse engineering
-
-- openGauss reports `server_version` 9.2.4, which hides PostgreSQL feature gates;
-  the provider never branches on that version.
-- `GENERATED ... AS IDENTITY` is accepted by the server but not reliably reported
-  as auto-increment in connector metadata; `serial`/`nextval` defaults can be
-  recognized.
-- `OpenGaussSchema` exposes `is_identity` columns from `GetSchema`, but the
-  provider's initial reverse-engineering implementation uses direct public catalog
-  SQL (`pg_class`, `pg_attribute`, `pg_attrdef`, `pg_constraint`, `pg_index`,
-  `information_schema.sequences`) so it can recognize `nextval` defaults and
-  preserve names. It has not been exercised against a live server here.
-
-**Suggested connector improvement**
-
-Publish a supported capability/metadata API for server version/sql_compatibility
-and normalized column metadata (including serial/nextval recognition), or
-explicitly document the catalog limitations of `GetSchema`. Do not expect EF
-providers to use internal connector metadata.
-
-## CONN-ISSUE-07: B-mode savepoint/identifier quoting (live verification item)
-
-`OpenGaussTransaction.Save` quotes a savepoint name with double quotes whenever
-`RequiresQuoting(name)` is true. The EF provider's mode contract says B-mode SQL
-identifiers use backticks and PG/A/C/D use double quotes. EF-generated savepoint
-names use simple identifiers, so the current provider does not depend on quoting
-special savepoint names, but direct connector users may. A live B-mode probe
-should confirm whether required quoting works or whether the connector must use
-mode-aware quoting. This is an open verification item, not a confirmed failure.
-
-## CONN-ISSUE-08: Native array parameter contract is not exposed through standard ADO types
-
-**Observations**
-
-- The connector contains internal `ArrayHandler<TElement>` implementations and
-  exposes the `OpenGaussDbType.Array` flag, including a fallback in
-  `GlobalTypeMapper.OpenGaussDbTypeToDataTypeName` that appends `"[]"`.
-- `GlobalTypeMapper.DbTypeToOpenGaussDbType` has no array mapping, and
-  `BuiltInTypeHandlerResolver.ResolveByDataTypeName` has no `integer[]` /
-  `text[]` / `varchar[]` parsing; array resolution is only through the
-  provider-specific `OpenGaussDbType.Array | elementType` flag.
-- EF Core's `RelationalTypeMapping` contract is provider-neutral (`DbType` and
-  `DataTypeName` plus parameter configuration); binding an array as one
-  parameter would require relying on the provider-specific enum and its array
-  element/wire contract, which this provider deliberately keeps out of its
-  mapping surface for the first release.
-
-**Impact**
-
-- Default EF10 `Contains` over a collection is supported offline using
-  `EF.MultipleParameters`/scalar expansion (`OpenGaussPrimitiveCollectionTypeMapping`).
-- `EF.Constant` and `EF.MultipleParameters` are supported and SQL-tested; native
-  array collection columns and `EF.Parameter(array)` are deferred. The current
-  provider fails those forms with a standard EF translation error rather than
-  fabricating array parameters through internals.
-
-**Suggested connector fix**
-
-Expose a public, documented array parameter mapping contract (type name
-resolution for `T[]`, element type metadata, nullability/lower-bound handling,
-and a `DbType`/public type-mapper route or a public provider-extension hook).
-Add connector tests for writing/reading `int[]`, `string[]`, empty arrays,
-NULLs, and multi-dimensional arrays on supported openGauss modes. The provider
-can then add native array mappings and `EF.Parameter` translation as a
-separate tested increment.
+- `OpenGaussDbType.Array | elementType`, CLR array/list inference, and
+  `DataTypeName = "integer[]"`/`"varchar(10)[]"` are public and live-tested.
+- `System.Data.DbType` has no element-typed array value, so absence of a
+  `DbType`-to-array mapping is inherent to ADO.NET, not a connector omission.
+- `OpenGaussTypeMappingSource` currently rejects non-`byte[]` array properties
+  and `OpenGaussPrimitiveCollectionTypeMapping.ConfigureParameter` is query-only;
+  those are the provider-side reasons `EF.Parameter(array)` is deferred. The
+  connector is ready for the provider to add array mapping/parameter configuration
+  when that feature is prioritized.
 
 ## Provider-side follow-up matrix
 
-| Connector issue | Provider code that avoids or exposes it | Follow-up after connector change |
+| Connector area | Provider impact now | Follow-up |
 | --- | --- | --- |
-| CONN-ISSUE-01 | `Storage/OpenGaussScalarTypeMapping.cs` (`DbType.String` + `Size`) | Send explicit `character(n)`/`varchar(n)` handler; add fixed-length live comparisons |
-| CONN-ISSUE-02 | `Storage/OpenGaussScalarTypeMapping.cs` (`DataTypeName` only when `DbType` null) | Set typed names with precision and assert bound parameter metadata |
-| CONN-ISSUE-03 | `Storage/OpenGaussTypeMappingSource.cs` (standard scalar contract) | Decide per-mode B extension mappings only with connector public API and live tests |
-| CONN-ISSUE-04 | Unsigned converters in `OpenGaussTypeMappingSource.cs` | Simplify only after connector unsigned contract is explicit |
-| CONN-ISSUE-05 | `Storage/OpenGaussTypeMappingSource.cs` rejects unsupported store types | Add extension mappings through a public connector API |
-| CONN-ISSUE-06 | `Design/OpenGaussDatabaseModelFactory.cs` uses public catalog SQL | Replace/augment with connector metadata only if it remains evidence-backed |
-| CONN-ISSUE-07 | EF uses its own simple savepoint names | Add provider live B-mode savepoint test and connector fix if needed |
-| CONN-ISSUE-08 | `OpenGaussPrimitiveCollectionTypeMapping` expands query collections to scalar parameters | Add native array/`EF.Parameter` support only after the connector publishes the array contract |
+| Fixed-length and explicit modifiers | No need to avoid `DataTypeName`; explicit names with modifiers now resolve | Decide whether to use fixed-length `DbType` or explicit type names; add live tests for typmod/enforcement and do not claim wire typmod transport |
+| Unsigned types | Connector supports standard unsigned DbType/CLR inference | Optionally simplify provider converters; keep full-range tests |
+| B-mode types | Public enum and DataTypeName paths available | Add mappings only if B-mode extension types enter provider scope |
+| IDENTITY metadata | `GetColumnSchema`/`GetSchemaTable` now report identity/autoincrement | Optionally use connector metadata or keep catalog SQL; add reverse-engineering tests |
+| B-mode savepoints | Connector fixed | Add provider B-mode transaction/savepoint live test if savepoints are in scope |
+| Array / `EF.Parameter(array)` | Connector already supports arrays | Implement provider array type mapping and `ConfigureParameter`; this is provider feature work |
+| Custom handlers | Public but `Internal` namespace | Use existing extension factory with stability caveat, or wait for namespace/API stabilization |
+
+## Verification performed
+
+Connector working tree verified on 2026-12-21 against openGauss 7.0.0
+(`appdb` PG, `appdb_a` A, `appdb_b` B), .NET SDK 10.0.403:
+
+- Targeted connector regression tests covering all fixes: PG 20 passed / 1
+  expected PG-only skip, A 20 passed / 1 expected skip, B 21 passed / 0 skipped.
+- The same targeted new tests also pass on PG net8.0 and net9.0 (20 passed each).
+- Full connector core suite on PG (net10.0, privileged test user): 3044 passed /
+  324 skipped / 0 failed; related existing fixtures on A: 480 passed / 18 skipped
+  / 0 failed; B focused fixtures: 13 passed / 3 skipped / 0 failed.
+- Offline connector suite: 864 passed / 0 failed across net8.0/net9.0/net10.0.
+  The full solution builds with 0 warnings / 0 errors across all target
+  frameworks.
+- Detailed connector evidence is recorded in the connector repository
+  (`docs/opengauss-connector-progress.md`).
+- EF Core provider sources were not modified by this connector review.
