@@ -163,13 +163,16 @@ Connector 0.2.0 release candidate verified on 2026-12-21 against openGauss 7.0.0
 
 - Targeted connector regression tests covering all fixes: PG 22 passed / 1
   expected PG-only skip, A 22 passed / 1 expected skip, B 23 passed / 0 skipped.
-- The same targeted new tests also pass on PG net8.0 and net9.0 (20 passed each).
-- Full connector core suite on PG (net10.0, privileged test user): 3046 passed /
-  324 skipped / 0 failed; related fixtures on A: 482 passed / 18 skipped /
-  0 failed; B focused fixtures: 13 passed / 3 skipped / 0 failed.
+- Full connector core suite on PG (net8.0, net9.0 and net10.0, privileged
+  test user): 3046 passed / 324 skipped / 0 failed on each runtime; full A core
+  on net10.0: 3042 passed / 328 skipped / 0 failed; B focused fixtures: 13
+  passed / 3 skipped / 0 failed.
 - Offline connector suite: 864 passed / 0 failed across net8.0/net9.0/net10.0.
+  Plain `dotnet test OpenGaussConnector.slnx` with no live connection also
+  passes in Debug and Release with 864 offline cases and no live attempts.
   The full solution builds with 0 warnings / 0 errors across all target
-  frameworks.
+  frameworks; package verification passed for all seven 0.2.0 packages with
+  five assets each.
 - Detailed connector evidence is recorded in the connector repository
   (`docs/opengauss-connector-progress.md`).
 - EF Core provider sources were not modified by this connector review.
