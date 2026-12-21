@@ -1,9 +1,12 @@
 # OpenGaussConnector ADO.NET Issues for the EF Core Provider
 
-Status date: 2026-12-21. Reference connector: `OpenGaussConnector` 0.1.0 plus the
-connector working-tree fixes described below (`cocosip/opengauss-connector-dotnet`).
+Status date: 2026-12-21. Reference connector: `OpenGaussConnector` 0.2.0 release
+preparation (`cocosip/opengauss-connector-dotnet`).
 The provider calls connector public APIs; none of the EF Core provider sources
 need to change to work around an unfixed connector issue in this document.
+The provider's existing `OpenGaussConnector [0.1.0,0.2.0)` dependency range
+remains on 0.1.0; adopting the 0.2.0 package is a separate provider upgrade task
+and was not performed in the connector repository.
 
 ## Bottom line for EF Core development
 
@@ -12,7 +15,7 @@ After re-checking the connector source and running live probes/tests on openGaus
 7.0.0 in PG (`appdb`), A (`appdb_a`) and B (`appdb_b`):
 
 - **CONN-ISSUE-01 to 04, 06 and 07 were real connector defects/gaps and are fixed
-  in the connector working tree.** The provider can continue development without
+  in the 0.2.0 connector release.** The provider can continue development without
   waiting for connector changes.
 - **CONN-ISSUE-05 was not a missing public API.** `AddTypeResolverFactory` is a
   public `IOpenGaussTypeMapper` member and the factory/resolver/handler base types
@@ -46,7 +49,7 @@ The EF Core provider can continue implementing and testing these areas now:
 
 ## Corrected issue status
 
-| ID | Original claim | Verified conclusion | Connector state (2026-12-21 working tree) |
+| ID | Original claim | Verified conclusion | Connector state (0.2.0, 2026-12-21) |
 | --- | --- | --- | --- |
 | CONN-ISSUE-01 | Fixed-length `DbType` maps to `Text`; explicit type modifiers do not resolve | Confirmed: both were real | Fixed: fixed-length `DbType` maps to `char`; built-in type names are parsed for aliases, numeric modifiers, time-zone modifiers and array suffixes. Protocol limit: Parse/Bind carries parameter OIDs, not typmods, so exact `(n)/(p,s)` enforcement still depends on column context or SQL casts. |
 | CONN-ISSUE-02 | `DataTypeName` loses to prior `DbType`, getters disagree, null handler dereferences | Core precedence/getter defect confirmed; null-handler dereference claim was false | Fixed: `DataTypeName`, `DbType` and `OpenGaussDbType` are mutually consistent on assignment; getters reflect built-in mappings (unknown custom names report `Object`/`Unknown`); unknown/invalid names throw `NotSupportedException`. |
@@ -155,15 +158,15 @@ public-but-unstable extension point, not as an unavailable API.
 
 ## Verification performed
 
-Connector working tree verified on 2026-12-21 against openGauss 7.0.0
+Connector 0.2.0 release candidate verified on 2026-12-21 against openGauss 7.0.0
 (`appdb` PG, `appdb_a` A, `appdb_b` B), .NET SDK 10.0.403:
 
-- Targeted connector regression tests covering all fixes: PG 20 passed / 1
-  expected PG-only skip, A 20 passed / 1 expected skip, B 21 passed / 0 skipped.
+- Targeted connector regression tests covering all fixes: PG 22 passed / 1
+  expected PG-only skip, A 22 passed / 1 expected skip, B 23 passed / 0 skipped.
 - The same targeted new tests also pass on PG net8.0 and net9.0 (20 passed each).
-- Full connector core suite on PG (net10.0, privileged test user): 3044 passed /
-  324 skipped / 0 failed; related existing fixtures on A: 480 passed / 18 skipped
-  / 0 failed; B focused fixtures: 13 passed / 3 skipped / 0 failed.
+- Full connector core suite on PG (net10.0, privileged test user): 3046 passed /
+  324 skipped / 0 failed; related fixtures on A: 482 passed / 18 skipped /
+  0 failed; B focused fixtures: 13 passed / 3 skipped / 0 failed.
 - Offline connector suite: 864 passed / 0 failed across net8.0/net9.0/net10.0.
   The full solution builds with 0 warnings / 0 errors across all target
   frameworks.

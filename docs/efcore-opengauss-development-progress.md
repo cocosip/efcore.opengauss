@@ -5,7 +5,7 @@
 | Design baseline | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Feature baseline | [efcore.opengauss Feature Inventory](efcore-opengauss-feature-inventory.md) |
 | Baseline date | 2026-12-21 |
-| Current state | Design/feature/progress baseline v1.3 (all compatibility modes in scope); M0 `[x]`; M1 EF Core 10 offline vertical slice builds/tests/packs on `efcore/10.0`; live/CI acceptance and remaining P0 work unchecked until evidence is recorded |
+| Current state | Design/feature/progress baseline v1.3 (all compatibility modes in scope); M0 `[x]`; M1 EF Core 10 offline vertical slice builds/tests/packs on `efcore/10.0`; paused after commit `77babd9` until `OpenGaussConnector` 0.2.0 is published so the provider dependency can be upgraded and live acceptance can run |
 | Milestone checklist | `[x]` M0 Design baseline · `[ ]` M1 EF10 vertical slice · `[ ]` M2 EF9/EF8 vertical slices · `[ ]` M3 all-branch core · `[ ]` M4 live acceptance · `[ ]` M5 release readiness |
 | Applicable branches | EF Core 8 (`efcore/8.0`), EF Core 9 (`efcore/9.0`), EF Core 10 (`efcore/10.0`) |
 
@@ -28,12 +28,12 @@
 
 | Item | State |
 | --- | --- |
-| Documentation | Design, feature inventory and this progress baseline are written |
-| Code and projects | No `src/`, `tests/`, `.slnx`, `Directory.Build.*` or `global.json` |
+| Documentation | Design, feature inventory, progress, repository guidelines and corrected connector issue findings are written |
+| Code and projects | Provider, unit/functional/specification tests, opt-in LiveTests and isolated `PackageConsumer` exist on `efcore/10.0`; EF8/EF9 branches are not started |
 | Branches, tags and remotes | Local baseline `master`/`dev` and EF Core 10 branch `efcore/10.0` exist; `efcore/8.0` and `efcore/9.0` are not created yet; no tags or remotes are configured |
-| CI and packages | No workflow, pack artifact or published package |
-| Verified baseline | See design §2.1: `OpenGaussConnector` `0.1.0` is available on NuGet; the connector has its own openGauss 7.0.0 LTS PG-mode test results, but there is no provider-level verification |
-| Outstanding prerequisites | Dedicated openGauss 7.0.0 LTS databases in PG/A/B/C/D modes and authorized cleanup scope; confirmation of package ID/prefix; whether an internal `efcore.opengauss` baseline exists |
+| CI and packages | `.github/workflows/ci-cd.yml` is committed but unexecuted; local pack produces `Sharp.OpenGauss.EntityFrameworkCore.10.0.0` nupkg/snupkg; no package is published and no push/tag was performed |
+| Verified baseline | EF Core 10 offline: 111 tests passed (unit 92, functional 17, specification package/model smoke 2), pack and isolated package-consumer PG check passed; live provider tests were skipped and are not claimed. Provider dependency remains published `OpenGaussConnector` 0.1.0 |
+| Current wait / outstanding prerequisites | Wait for `OpenGaussConnector` 0.2.0 to be published, then widen/upgrade the provider dependency range and rerun offline/live verification. Live acceptance still requires authorized openGauss 7.0.0 LTS databases in PG/A/B/C/D, cleanup scope and package ID/prefix confirmation; implementing provider-side native arrays/`EF.Parameter` resumes after that driver release |
 
 ### Walkthrough Findings Closed in This Baseline (2026-12-21)
 
@@ -205,7 +205,7 @@ The specification project currently verifies the EF Core 10.0.0 specification pa
 | Q6 | Migration lock, transactional DDL rollback, isolation levels, `RETURNING` and batch semantics on openGauss are not yet verified in provider scenarios | To verify (R6) | Cannot claim support before evidence; may need alternative SQL | DEF-02/TXN-01/UPD-01/02 add failing tests and live evidence; update design/inventory with results |
 | Q7 | EF8/EF9 upstream support ended 2026-11-10 and older test/tooling packages remain in maintenance | Known constraint (R9) | Security patches and tooling availability | Each branch pins verified patch versions and records them; rerun its gate on upgrades |
 | Q8 | Dual-OS CI, NuGet Trusted Publishing, repository and package ID configuration are not established | Not started (BASE/CI/REL tasks) | Affects M5 release but not offline development | CI-01/CI-02; maintainer configures OIDC before release; explicit authorization is required before any push, tag or publish |
-| Q9 | Connector ADO.NET findings from the initial review, corrected by the connector session's source/live review | Corrected: CONN-ISSUE-01..04/06/07 were real defects/gaps and are fixed in the connector working tree; CONN-ISSUE-05/08 were inaccurate as connector blockers (public resolver-factory API exists; arrays were already supported) | Provider can continue scalar/query work; connector working-tree fixes must be packed/republished before provider live tests can rely on them; native arrays/`EF.Parameter` are provider-side deferred work | See [opengauss-connector-issues.md](opengauss-connector-issues.md) and connector repo progress/evidence; provider re-runs its offline/live matrix against the fixed connector package |
+| Q9 | Connector ADO.NET findings from the initial review, corrected by the connector session's source/live review | Corrected: CONN-ISSUE-01..04/06/07 were real defects/gaps and are fixed in the connector 0.2.0 release preparation; CONN-ISSUE-05/08 were inaccurate as connector blockers (public resolver-factory API exists; arrays were already supported). `OpenGaussConnector` 0.2.0 is not yet published | Provider remains on the published `[0.1.0, 0.2.0)` dependency (resolving 0.1.0); adoption and live verification are deferred until 0.2.0 is available. Native arrays/`EF.Parameter` remain provider-side deferred work | See [opengauss-connector-issues.md](opengauss-connector-issues.md) and connector repo progress/evidence; after 0.2.0 publication, bump the provider range/package, rerun offline tests, then run live matrix |
 
 P2/deferred capabilities (openGauss 6.0.6, modes outside Connector's `PG/A/B/C/D` enum, native arrays/JSON/object types/spatial types, `COPY`, `DbDataSource` overloads, multi-row SQL batching, stored-procedure mapping, precompiled queries/AOT, distributed transactions, catalog/reflection bypasses) are not active tasks. Compatibility modes PG/A/B/C/D are active P0 scope and must be adapted together in the same provider. If requirements change, modify design §1.3 and the inventory deferred table first, then add new task and feature IDs.
 
