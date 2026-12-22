@@ -308,11 +308,70 @@ var afterSet = await context.TypedItems.AsNoTracking().SingleAsync(e => e.Id == 
 Require(afterSet.Name == typed.Name + "-set" && afterSet.Amount == 30.25m,
     $"ExecuteUpdate result mismatch: expected '{typed.Name}-set'/30.25, got '{afterSet.Name}'/{afterSet.Amount}.");
 
+var concurrencyCount = await context.TypedItems
+    .Where(e => e.Id == typed.Id && e.Amount == 999m)
+    .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.Name, "should-not-apply"));
+Require(concurrencyCount == 0, $"Concurrency predicate ExecuteUpdate affected {concurrencyCount} rows.");
+context.ChangeTracker.Clear();
+var afterConcurrency = await context.TypedItems.AsNoTracking().SingleAsync(e => e.Id == typed.Id);
+Require(afterConcurrency.Name == afterSet.Name, "Concurrency predicate ExecuteUpdate modified the row.");
+
+var unsupportedShapeRejected = false;
+try
+{
+    await context.TypedItems
+        .Where(e => e.Id == typed.Id)
+        .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.Name, e => EF.Functions.Collate(e.Name, "C")));
+}
+catch (InvalidOperationException)
+{
+    unsupportedShapeRejected = true;
+}
+Require(unsupportedShapeRejected, "ExecuteUpdate with unsupported Collate setter did not fail clearly.");
+
+var nullNoteName = "null-note-" + Guid.NewGuid().ToString("N");
+var nullNote = new LiveTypedItem
+{
+    Name = nullNoteName,
+    Note = null,
+    Amount = 1m,
+    Active = false,
+    Created = now,
+    Updated = new DateTimeOffset(2026, 12, 22, 12, 34, 56, TimeSpan.Zero),
+    Day = day,
+    At = at,
+    Duration = duration,
+    Key = Guid.NewGuid(),
+    Numbers = [],
+    Tags = [],
+    Payload = null
+};
+context.TypedItems.Add(nullNote);
+await context.SaveChangesAsync();
+var nullPredicateCount = await context.TypedItems
+    .Where(e => e.Note == null && e.Name == nullNoteName)
+    .ExecuteUpdateAsync(setters => setters
+        .SetProperty(e => e.Note, "filled")
+        .SetProperty(e => e.Amount, 7.5m));
+Require(nullPredicateCount == 1, $"Null predicate ExecuteUpdate affected {nullPredicateCount} rows.");
+context.ChangeTracker.Clear();
+var afterNullPredicate = await context.TypedItems.AsNoTracking().SingleAsync(e => e.Id == nullNote.Id);
+Require(
+    afterNullPredicate.Note == "filled" && afterNullPredicate.Amount == 7.5m,
+    "Null predicate ExecuteUpdate did not write the expected values.");
+var nullPredicateDeleteCount = await context.TypedItems
+    .Where(e => e.Id == nullNote.Id && e.Note == "filled")
+    .ExecuteDeleteAsync();
+Require(nullPredicateDeleteCount == 1, $"Null predicate ExecuteDelete affected {nullPredicateDeleteCount} rows.");
+context.ChangeTracker.Clear();
+Require(!await context.TypedItems.AnyAsync(e => e.Id == nullNote.Id), "Null predicate ExecuteDelete did not delete the row.");
+
 var deletedCount = await context.TypedItems
     .Where(e => e.Id == typed.Id)
     .ExecuteDeleteAsync();
 Require(deletedCount == 1, $"ExecuteDelete affected {deletedCount} rows.");
 Require(!await context.TypedItems.AnyAsync(e => e.Id == typed.Id), "ExecuteDelete did not delete the row.");
+Console.WriteLine($"LIVE_DML_OK mode={mode} update=1 delete=1 null=1 concurrency=1 unsupported=1");
 
 var parent = new LiveParent
 {
