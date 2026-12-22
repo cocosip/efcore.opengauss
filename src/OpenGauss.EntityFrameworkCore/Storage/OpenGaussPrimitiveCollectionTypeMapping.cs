@@ -1,11 +1,13 @@
 using System.Collections;
 using System.Data.Common;
+using OpenGaussConnector;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace OpenGauss.EntityFrameworkCore.Storage
 {
-    // Query-only mapping: EF10 expands primitive collection parameters into scalar
-    // parameters before command creation; no openGauss array store type is claimed.
+    // Query parameter mapping for primitive collections. EF10 expands the default and
+    // EF.MultipleParameters modes into scalar parameters; EF.Parameter keeps one array
+    // parameter, which the connector sends using its public array type support.
     internal sealed class OpenGaussPrimitiveCollectionTypeMapping : RelationalTypeMapping
     {
         public OpenGaussPrimitiveCollectionTypeMapping(
@@ -16,8 +18,8 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                     collectionType,
                     elementMapping: elementMapping,
                     jsonValueReaderWriter: elementMapping.JsonValueReaderWriter),
-                elementMapping.StoreType,
-                dbType: elementMapping.DbType,
+                elementMapping.StoreType + "[]",
+                dbType: null,
                 unicode: elementMapping.IsUnicode,
                 size: elementMapping.Size,
                 precision: elementMapping.Precision,
@@ -31,7 +33,15 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 (RelationalTypeMapping)parameters.CoreParameters.ElementTypeMapping!);
 
         protected override void ConfigureParameter(DbParameter parameter)
-            => throw new NotSupportedException(
-                "Primitive collection parameters are expanded into scalar parameters before command creation.");
+        {
+            if (parameter is not OpenGaussParameter openGaussParameter)
+            {
+                throw new InvalidOperationException(
+                    $"OpenGauss array type mapping cannot configure parameter type '{parameter.GetType().Name}'.");
+            }
+
+            base.ConfigureParameter(parameter);
+            openGaussParameter.DataTypeName = StoreType;
+        }
     }
 }

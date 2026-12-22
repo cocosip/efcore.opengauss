@@ -98,6 +98,7 @@ namespace OpenGauss.EntityFrameworkCore.Internal
                 .TryAdd<IUpdateSqlGenerator, OpenGaussUpdateSqlGenerator>()
                 .TryAdd<IModificationCommandBatchFactory, OpenGaussModificationCommandBatchFactory>()
                 .TryAdd<IQuerySqlGeneratorFactory, OpenGaussQuerySqlGeneratorFactory>()
+                .TryAdd<IQueryableMethodTranslatingExpressionVisitorFactory, OpenGaussQueryableMethodTranslatingExpressionVisitorFactory>()
                 .TryAdd<IRelationalSqlTranslatingExpressionVisitorFactory, OpenGaussSqlTranslatingExpressionVisitorFactory>()
                 .TryAdd<IMethodCallTranslatorProvider, OpenGaussMethodCallTranslatorProvider>()
                 .TryAdd<IMemberTranslatorProvider, OpenGaussMemberTranslatorProvider>()

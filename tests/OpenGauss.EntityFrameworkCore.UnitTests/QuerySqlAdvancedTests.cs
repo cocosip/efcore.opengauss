@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Query;
 using OpenGaussConnector;
+using OpenGauss.EntityFrameworkCore.Query;
 
 namespace OpenGauss.EntityFrameworkCore.UnitTests
 {
@@ -109,14 +113,43 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("@", multi, StringComparison.Ordinal);
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Ef_parameter_single_array_mode_uses_unnest_with_array_parameter(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var ids = new[] { 4, 5 };
+            var sql = context.Blogs
+                .Where(b => EF.Parameter(ids).Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("FROM unnest(", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("IN (", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("@", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("$1", sql, StringComparison.Ordinal);
+
+            var listSql = context.Blogs
+                .Where(b => EF.Parameter(new List<int> { 6, 7 }).Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("FROM unnest(", listSql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("IN (", listSql, StringComparison.OrdinalIgnoreCase);
+
+            var stringSql = context.Blogs
+                .Where(b => EF.Parameter(new[] { "x", "y" }).Contains(b.Name))
+                .ToQueryString();
+            Assert.Contains("FROM unnest(", stringSql, StringComparison.OrdinalIgnoreCase);
+
+            var emptySql = context.Blogs
+                .Where(b => EF.Parameter(Array.Empty<int>()).Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("FROM unnest(", emptySql, StringComparison.OrdinalIgnoreCase);
+        }
+
         [Fact]
-        public void Ef_parameter_single_array_mode_is_deferred_until_provider_array_mapping_lands()
+        public void Provider_queryable_translator_factory_is_active()
         {
             using var context = new TestContext(OpenGaussCompatibilityMode.PG);
-            var ids = new[] { 4, 5 };
-            var exception = Assert.Throws<InvalidOperationException>(
-                () => context.Blogs.Where(b => EF.Parameter(ids).Contains(b.Id)).ToQueryString());
-            Assert.Contains("translate", exception.Message, StringComparison.OrdinalIgnoreCase);
+            var factory = context.GetService<IQueryableMethodTranslatingExpressionVisitorFactory>();
+            Assert.IsType<OpenGaussQueryableMethodTranslatingExpressionVisitorFactory>(factory);
         }
 
         [Fact]

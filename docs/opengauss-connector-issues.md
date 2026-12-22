@@ -5,7 +5,7 @@ Status date: 2026-12-22. Reference connector: published `OpenGaussConnector` 0.2
 The provider calls connector public APIs; none of the EF Core provider sources
 need to change to work around an unfixed connector issue in this document.
 The provider adopted the published `OpenGaussConnector` `0.2.0` on `efcore/10.0`
-on 2026-12-22 and now declares the dependency range `[0.2.0, 0.3.0)`. The EF8 and
+on 2026-12-22 and now pins the exact dependency `[0.2.0]`. The EF8 and
 EF9 branches are not created yet; when created they start from this `0.2.0` baseline.
 
 ## Bottom line for EF Core development
@@ -138,11 +138,12 @@ public-but-unstable extension point, not as an unavailable API.
   `DataTypeName = "integer[]"`/`"varchar(10)[]"` are public and live-tested.
 - `System.Data.DbType` has no element-typed array value, so absence of a
   `DbType`-to-array mapping is inherent to ADO.NET, not a connector omission.
-- `OpenGaussTypeMappingSource` currently rejects non-`byte[]` array properties
-  and `OpenGaussPrimitiveCollectionTypeMapping.ConfigureParameter` is query-only;
-  those are the provider-side reasons `EF.Parameter(array)` is deferred. The
-  connector is ready for the provider to add array mapping/parameter configuration
-  when that feature is prioritized.
+- `OpenGaussTypeMappingSource` still rejects non-`byte[]` array properties
+  (native array columns remain deferred), while the provider now configures
+  query-only primitive collection mappings with an explicit `T[]` `DataTypeName`
+  and translates `EF.Parameter(array)` through `unnest(@array)` in offline SQL
+  tests across PG/A/B/C/D. The connector required no further change for that
+  query-parameter path; live execution and native array columns remain pending.
 
 ## Provider-side follow-up matrix
 
@@ -153,7 +154,7 @@ public-but-unstable extension point, not as an unavailable API.
 | B-mode types | Public enum and DataTypeName paths available | Add mappings only if B-mode extension types enter provider scope |
 | IDENTITY metadata | `GetColumnSchema`/`GetSchemaTable` now report identity/autoincrement | Optionally use connector metadata or keep catalog SQL; add reverse-engineering tests |
 | B-mode savepoints | Connector fixed | Add provider B-mode transaction/savepoint live test if savepoints are in scope |
-| Array / `EF.Parameter(array)` | Connector already supports arrays | Implement provider array type mapping and `ConfigureParameter`; this is provider feature work |
+| Array / `EF.Parameter(array)` | Connector supports arrays; provider query translation now emits `unnest(@array)` with explicit `T[]` `DataTypeName` metadata | Keep native array columns deferred and add live result/error tests for the query-parameter path |
 | Custom handlers | Public but `Internal` namespace | Use existing extension factory with stability caveat, or wait for namespace/API stabilization |
 
 ## Verification performed

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
@@ -165,6 +166,33 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("IN (", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("@", sql, StringComparison.Ordinal);
             Assert.DoesNotContain("$1", sql, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Primitive_collection_parameters_use_explicit_connector_array_type_names()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var intArrayMapping = source.FindMapping(typeof(int[]))!;
+            Assert.Equal("integer[]", intArrayMapping.StoreType);
+            var intParameter = Assert.IsType<OpenGaussParameter>(
+                intArrayMapping.CreateParameter(command, "@ids", new[] { 1, 2 }));
+            Assert.Equal("integer[]", intParameter.DataTypeName);
+            Assert.Equal(new[] { 1, 2 }, Assert.IsType<int[]>(intParameter.Value));
+
+            var listMapping = source.FindMapping(typeof(List<int>))!;
+            Assert.Equal("integer[]", listMapping.StoreType);
+            var listParameter = Assert.IsType<OpenGaussParameter>(
+                listMapping.CreateParameter(command, "@ids", new List<int> { 3, 4 }));
+            Assert.Equal("integer[]", listParameter.DataTypeName);
+
+            var stringArrayMapping = source.FindMapping(typeof(string[]))!;
+            Assert.Equal("text[]", stringArrayMapping.StoreType);
+            var stringParameter = Assert.IsType<OpenGaussParameter>(
+                stringArrayMapping.CreateParameter(command, "@names", new[] { "a", "b" }));
+            Assert.Equal("text[]", stringParameter.DataTypeName);
         }
 
         [Fact]

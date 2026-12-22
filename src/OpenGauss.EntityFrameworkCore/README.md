@@ -11,8 +11,8 @@ packages or branches.
 dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 ```
 
-Target framework: `net10.0`. Package dependencies are bounded to EF Core
-`[10.0.0, 11.0.0)` and `OpenGaussConnector` `[0.2.0, 0.3.0)`.
+Target framework: `net10.0`. The EF Core dependency is bounded to
+`[10.0.0, 11.0.0)` and `OpenGaussConnector` is pinned to `[0.2.0]`.
 
 ## Configure
 

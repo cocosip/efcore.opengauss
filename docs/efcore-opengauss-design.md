@@ -23,7 +23,7 @@
 
 - On openGauss 7.0.0 LTS, each branch runs all compatibility modes PG, A, B, C and D through the same provider, package and offline Release build/unit/functional/SQL-assertion/specification/package-consumer tests; live acceptance uses an authorized database in each mode on an ordinary direct single-node connection.
 - For each branch and for every compatibility mode, at least one real-database cycle covers: create schema/tables, create/read/update/delete, commit/rollback and savepoint rollback, migration upgrade/rollback, and reverse engineering into a compilable model. The record includes client TFM, provider version, connector version, openGauss version and resolved compatibility mode. Missing mode environments are recorded as unverified, never as passes.
-- Each package contains only the provider asset for its target framework. Its dependency ranges are EF Core `[X.0.0, next-major.0.0)` and `OpenGaussConnector [0.2.0, 0.3.0)`. An isolated consumer restores and runs using only the packed artifact and public NuGet packages.
+- Each package contains only the provider asset for its target framework. Its dependencies are EF Core `[X.0.0, next-major.0.0)` and the exact pinned `OpenGaussConnector [0.2.0]`. An isolated consumer restores and runs using only the packed artifact and public NuGet packages.
 - Known unsupported features, connector dependencies and unverified environments are listed in the version support table or package guide. Skipped tests are never reported as passes.
 
 ### 1.3 Non-Goals and Deferred Scope
@@ -152,13 +152,13 @@ The `DbConnection` overload validates at runtime that the instance is an `OpenGa
 
 ### 4.3 Branch and Version Matrix
 
-| EF Core | Branch | Provider line | TFM | LangVersion | EF dependency range | Connector dependency range |
+| EF Core | Branch | Provider line | TFM | LangVersion | EF dependency range | Connector dependency (exact) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 8 | `efcore/8.0` | `8.y.z` (first `8.0.0`) | `net8.0` | 12.0 | `[8.0.0, 9.0.0)` | `[0.2.0, 0.3.0)` |
-| 9 | `efcore/9.0` | `9.y.z` (first `9.0.0`) | `net9.0` | 13.0 | `[9.0.0, 10.0.0)` | `[0.2.0, 0.3.0)` |
-| 10 | `efcore/10.0` | `10.y.z` (first `10.0.0`) | `net10.0` | latest | `[10.0.0, 11.0.0)` | `[0.2.0, 0.3.0)` |
+| 8 | `efcore/8.0` | `8.y.z` (first `8.0.0`) | `net8.0` | 12.0 | `[8.0.0, 9.0.0)` | `[0.2.0]` |
+| 9 | `efcore/9.0` | `9.y.z` (first `9.0.0`) | `net9.0` | 13.0 | `[9.0.0, 10.0.0)` | `[0.2.0]` |
+| 10 | `efcore/10.0` | `10.y.z` (first `10.0.0`) | `net10.0` | latest | `[10.0.0, 11.0.0)` | `[0.2.0]` |
 
-Notes: upstream support for EF Core 8/9 and .NET 8/9 ended on 2026-11-10, but this repository still maintains all three lines as required. `OpenGaussConnector` is currently a `0.x` preview line; the provider baseline adopts `0.2.0` and bounds it below `0.3.0`. Any breaking connector release that the provider adopts is an explicit upgrade that must rerun the applicable branch gates; the range is never silently widened.
+Notes: upstream support for EF Core 8/9 and .NET 8/9 ended on 2026-11-10, but this repository still maintains all three lines as required. `OpenGaussConnector` is a `0.x` preview line; the provider pins exact version `0.2.0`. Adopting another connector release is an explicit upgrade that must rerun the applicable branch gates; the pin is never silently replaced by a floating range.
 
 ### 4.4 Branch Lifecycle
 
@@ -377,7 +377,7 @@ Branch implementation rules:
 | Unit tests | Options/validation, SQL and identifier assertions, type mappings, parameters, `RETURNING`, cache/service registration | Yes | No database; minimal assertions for every SQL and error path |
 | Functional tests | Real EF model/query pipeline execution for translation, tracking and change orchestration; offline SQL checks may use intercepting/stub connections | Yes | No real database; complements unit tests rather than duplicating them |
 | Specification tests | Reference the `Microsoft.EntityFrameworkCore.Relational.Specification.Tests` matching the EF major and extend provider fixtures; selected model-building/relational families | Yes for offline portions | Selected and skipped classes are recorded with reasons; skips never count as passes |
-| Package-consumer test | Consume only the packed provider and public `OpenGaussConnector`; verify dependency ranges, asset paths and basic CRUD/transactions | After packing | Isolated restore and execution pass; no leaked project references |
+| Package-consumer test | Consume only the packed provider and public `OpenGaussConnector`; verify EF dependency ranges, the exact connector pin, asset paths and basic CRUD/transactions | After packing | Isolated restore and execution pass; no leaked project references |
 | Tooling consumer | `dotnet ef migrations add/script/database update`, `dbcontext scaffold` and related CLI flows | After packing or manually | Generated code configures `UseOpenGauss` and compiles/runs |
 | Live tests | Real openGauss 7.0.0 LTS databases in PG, A, B, C and D modes: types, queries, concurrency, transactions, savepoints, migrations, reverse engineering and retry cases | No (explicit opt-in) | Record version/mode/runtime/TLS/provider/connector plus commands; only authorized objects are touched and cleaned up; mode environments without evidence are listed as unverified |
 
@@ -390,7 +390,7 @@ Branch implementation rules:
 
 | ID | Risk or open question | Impact | Closure path | Status |
 | --- | --- | --- | --- | --- |
-| R1 | Connector `0.2.0` is published with the reviewed fixes; the connector repo still contains later `0.5.0` references | Restore failure or reliance on missing APIs | Treat public NuGet versions as authoritative; the provider pins `[0.2.0, 0.3.0)`; adopting any later connector release is an explicit upgrade task | Closed for `0.2.0` |
+| R1 | Connector `0.2.0` is published with the reviewed fixes; the connector repo still contains later `0.5.0` references | Restore failure or reliance on missing APIs | Treat public NuGet versions as authoritative; the provider pins exact `[0.2.0]`; adopting any later connector release is an explicit upgrade task | Closed for `0.2.0` |
 | R2 | Package name/prefix `Sharp.OpenGauss.EntityFrameworkCore` and `UseOpenGauss` are not yet confirmed by the user | Renaming after first publish is costly | Review and confirm D4; verify the NuGet ID again before publishing | Open |
 | R3 | No public `cocosip/efcore.opengauss` exists; a private baseline may have different naming or APIs | Naming/API mismatch | User provides the internal baseline or confirms this design's naming | Open |
 | R4 | No openGauss 7.0.0 LTS database and credentials are assigned for provider live tests; connector live results are not provider acceptance | Acceptance blocked or falsely reported complete | User/operations provides an authorized test database, cleanup scope and secret injection; start with a read-only/connection probe | Open |
