@@ -7,7 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Scaffolding;
 using Microsoft.Extensions.DependencyInjection;
 using OpenGaussConnector;
@@ -56,7 +58,9 @@ try
                  "OpenGaussProviderLiveChildren",
                  "OpenGaussProviderLiveParents",
                  "OpenGaussProviderLiveTypedItems",
-                 "OpenGaussProviderLiveItems"
+                 "OpenGaussProviderLiveItems",
+                 "OpenGaussProviderLiveMigrated",
+                 "__LiveMigrationsHistory"
              })
     {
         await using var command = cleanupConnection.CreateCommand();
@@ -293,6 +297,50 @@ Require(
 Console.WriteLine(
     $"LIVE_CATALOG_OK mode={mode} selectedTables={catalog.Tables.Count} allTables={allCatalog.Tables.Count}");
 
+var migrationOptions = new DbContextOptionsBuilder<LiveMigrationContext>()
+    .UseOpenGauss(connectionString, builder => builder
+        .CompatibilityMode(mode)
+        .MigrationsHistoryTable("__LiveMigrationsHistory"))
+    .Options;
+await using var migrationContext = new LiveMigrationContext(migrationOptions);
+var migrator = migrationContext.GetService<IMigrator>();
+var migrationScript = migrator.GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
+Require(
+    migrationScript.Contains("OpenGaussProviderLiveMigrated", StringComparison.Ordinal)
+    && migrationScript.Contains("__LiveMigrationsHistory", StringComparison.Ordinal)
+    && migrationScript.Contains("IF NOT EXISTS", StringComparison.Ordinal)
+    && migrationScript.Contains("DO $EF$", StringComparison.Ordinal),
+    "Idempotent migration script is missing expected openGauss guards or history SQL.");
+await migrator.MigrateAsync();
+var migrated = new LiveMigratedItem { Name = "migrated-" + Guid.NewGuid().ToString("N") };
+migrationContext.Items.Add(migrated);
+await migrationContext.SaveChangesAsync();
+Require(migrated.Id > 0, "Migration-created serial key was not read back.");
+Require(await migrationContext.Items.CountAsync() == 1, "Migrated table round-trip mismatch.");
+Require(await HistoryCountAsync(migrationContext, quote) == 1, "Migration history did not record the applied migration.");
+await migrator.MigrateAsync("0");
+Require(await HistoryCountAsync(migrationContext, quote) == 0, "Migration history did not record the rollback.");
+var tableDropped = false;
+await using (var checkCommand = migrationContext.Database.GetDbConnection().CreateCommand())
+{
+    await migrationContext.Database.OpenConnectionAsync();
+    try
+    {
+        checkCommand.CommandText = "SELECT 1 FROM " + quote + "OpenGaussProviderLiveMigrated" + quote;
+        await checkCommand.ExecuteScalarAsync();
+    }
+    catch (DbException)
+    {
+        tableDropped = true;
+    }
+    finally
+    {
+        await migrationContext.Database.CloseConnectionAsync();
+    }
+}
+Require(tableDropped, "Migration Down did not drop the migrated table.");
+Console.WriteLine($"LIVE_MIGRATION_OK mode={mode} applied=1 rolledBack=1");
+
 var connection = context.Database.GetDbConnection();
 await connection.OpenAsync();
 var serverVersion = connection.ServerVersion;
@@ -306,6 +354,13 @@ static void Require(bool condition, string message)
     {
         throw new InvalidOperationException(message);
     }
+}
+
+static async Task<int> HistoryCountAsync(LiveMigrationContext context, string quote)
+{
+    var sql = "SELECT count(*) AS " + quote + "Value" + quote
+        + " FROM " + quote + "__LiveMigrationsHistory" + quote;
+    return await context.Database.SqlQueryRaw<int>(sql).SingleAsync();
 }
 
 public sealed class LiveContext(DbContextOptions<LiveContext> options) : DbContext(options)
@@ -364,4 +419,44 @@ public sealed class LiveChild
     public int ParentId { get; set; }
     public string Label { get; set; } = string.Empty;
     public LiveParent Parent { get; set; } = null!;
+}
+
+public sealed class LiveMigratedItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class LiveMigrationContext(DbContextOptions<LiveMigrationContext> options) : DbContext(options)
+{
+    public DbSet<LiveMigratedItem> Items => Set<LiveMigratedItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveMigratedItem>()
+            .ToTable("OpenGaussProviderLiveMigrated")
+            .Property(item => item.Name)
+            .HasMaxLength(120);
+    }
+}
+
+[DbContext(typeof(LiveMigrationContext))]
+[Migration("20261222_01_LiveMigrationScenario")]
+public sealed class LiveMigrationScenario : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+        => migrationBuilder.CreateTable(
+            name: "OpenGaussProviderLiveMigrated",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("OpenGauss:ValueGenerationStrategy", "SerialColumn"),
+                Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false)
+            },
+            constraints: table => table.PrimaryKey(
+                name: "PK_OpenGaussProviderLiveMigrated",
+                columns: key => key.Id));
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+        => migrationBuilder.DropTable(name: "OpenGaussProviderLiveMigrated");
 }

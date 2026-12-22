@@ -49,6 +49,24 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("'20261221_01''quoted'", delete, StringComparison.Ordinal);
         }
 
+        [Fact]
+        public void History_repository_existence_check_uses_pg_catalog()
+        {
+            var sql = OpenGauss.EntityFrameworkCore.Migrations.OpenGaussHistoryRepository.BuildExistsSql(
+                "__EFMigrationsHistory",
+                null);
+            Assert.DoesNotContain("to_regclass", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("pg_catalog.pg_class", sql, StringComparison.Ordinal);
+            Assert.Contains("c.relname = '__EFMigrationsHistory'", sql, StringComparison.Ordinal);
+            Assert.Contains("n.nspname = current_schema()", sql, StringComparison.Ordinal);
+
+            var schemaSql = OpenGauss.EntityFrameworkCore.Migrations.OpenGaussHistoryRepository.BuildExistsSql(
+                "History",
+                "app");
+            Assert.Contains("c.relname = 'History'", schemaSql, StringComparison.Ordinal);
+            Assert.Contains("n.nspname = 'app'", schemaSql, StringComparison.Ordinal);
+        }
+
         [Theory]
         [MemberData(nameof(Modes))]
         public void Migration_generator_handles_comments_serial_and_ddl_renames(OpenGaussCompatibilityMode mode)
