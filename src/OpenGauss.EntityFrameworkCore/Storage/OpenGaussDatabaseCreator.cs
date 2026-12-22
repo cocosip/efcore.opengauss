@@ -126,6 +126,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 throw new InvalidOperationException("The connection string does not specify a database to delete.");
             }
 
+            ClearTargetPool(connection);
             using var adminConnection = CreateAdminConnection(database);
             using var command = adminConnection.CreateCommand();
             command.CommandText = $"DROP DATABASE {Dependencies.SqlGenerationHelper.DelimitIdentifier(database)}";
@@ -143,6 +144,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 throw new InvalidOperationException("The connection string does not specify a database to delete.");
             }
 
+            ClearTargetPool(connection);
             await using var adminConnection = CreateAdminConnection(database);
             await using var command = adminConnection.CreateCommand();
             command.CommandText = $"DROP DATABASE {Dependencies.SqlGenerationHelper.DelimitIdentifier(database)}";
@@ -161,6 +163,14 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                     : DefaultDatabase
             };
             return new OpenGaussConnection(builder.ConnectionString);
+        }
+
+        private static void ClearTargetPool(IRelationalConnection connection)
+        {
+            if (connection.DbConnection is OpenGaussConnection openGaussConnection)
+            {
+                OpenGaussConnection.ClearPool(openGaussConnection);
+            }
         }
 
         private string GetValidatedConnectionString()

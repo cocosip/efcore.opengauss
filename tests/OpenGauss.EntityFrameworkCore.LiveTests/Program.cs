@@ -88,6 +88,91 @@ finally
     await cleanupConnection.CloseAsync();
 }
 
+var databaseCreator = context.GetService<IRelationalDatabaseCreator>();
+Require(await databaseCreator.ExistsAsync(), "ExistsAsync returned false for the dedicated live database.");
+Require(await context.Database.CanConnectAsync(), "CanConnectAsync returned false for the dedicated live database.");
+Require(!await databaseCreator.HasTablesAsync(), "HasTablesAsync returned true before test tables existed.");
+
+var missingDatabaseBuilder = new OpenGaussConnectionStringBuilder(connectionString)
+{
+    Database = "eflive_missing_" + Guid.NewGuid().ToString("N")
+};
+await using var missingDatabaseContext = new LiveContext(
+    new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(missingDatabaseBuilder.ConnectionString, builder => builder.CompatibilityMode(mode))
+        .Options);
+var missingDatabaseCreator = missingDatabaseContext.GetService<IRelationalDatabaseCreator>();
+Require(!await missingDatabaseCreator.ExistsAsync(), "ExistsAsync returned true for a missing database.");
+Require(!await missingDatabaseContext.Database.CanConnectAsync(), "CanConnectAsync returned true for a missing database.");
+var missingDatabaseCreateRejected = false;
+try
+{
+    await missingDatabaseContext.Database.EnsureCreatedAsync();
+}
+catch (NotSupportedException)
+{
+    missingDatabaseCreateRejected = true;
+}
+Require(missingDatabaseCreateRejected, "EnsureCreatedAsync on a missing database did not fail with NotSupportedException.");
+Require(
+    missingDatabaseContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Missing database EnsureCreatedAsync left the connection open.");
+
+var authDatabaseBuilder = new OpenGaussConnectionStringBuilder(connectionString)
+{
+    Password = "invalid-password-for-auth-test"
+};
+await using var authFailureContext = new LiveContext(
+    new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(authDatabaseBuilder.ConnectionString, builder => builder.CompatibilityMode(mode))
+        .Options);
+Exception? authFailure = null;
+try
+{
+    _ = await authFailureContext.GetService<IRelationalDatabaseCreator>().ExistsAsync();
+}
+catch (Exception exception)
+{
+    authFailure = exception;
+}
+Require(authFailure is not null, "ExistsAsync did not propagate an authentication failure.");
+Require(!ContainsSqlState(authFailure!, "3D000"), "Authentication failure was reported as a missing database.");
+Require(ContainsSqlState(authFailure!, "28P01"), "Authentication failure did not preserve SQLSTATE 28P01.");
+Require(
+    !await authFailureContext.Database.CanConnectAsync(),
+    "CanConnectAsync returned true for an authentication failure.");
+Require(
+    authFailureContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Authentication failure left the connection open.");
+
+var networkDatabaseBuilder = new OpenGaussConnectionStringBuilder(connectionString)
+{
+    Host = "127.0.0.1",
+    Port = 65533
+};
+await using var networkFailureContext = new LiveContext(
+    new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(networkDatabaseBuilder.ConnectionString, builder => builder.CompatibilityMode(mode))
+        .Options);
+Exception? networkFailure = null;
+try
+{
+    _ = await networkFailureContext.GetService<IRelationalDatabaseCreator>().ExistsAsync();
+}
+catch (Exception exception)
+{
+    networkFailure = exception;
+}
+Require(networkFailure is not null, "ExistsAsync did not propagate a network failure.");
+Require(!ContainsSqlState(networkFailure!, "3D000"), "Network failure was reported as a missing database.");
+Require(
+    !await networkFailureContext.Database.CanConnectAsync(),
+    "CanConnectAsync returned true for a network failure.");
+Require(
+    networkFailureContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Network failure left the connection open.");
+Console.WriteLine($"LIVE_CREATOR_OK mode={mode} exists=1 canConnect=1 missing=1 auth=1 network=1 cleanup=1");
+
 var seedRuns = 0;
 var seedingOptions = new DbContextOptionsBuilder<SeedingContext>()
     .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
@@ -190,8 +275,10 @@ finally
     await seedingConnection.CloseAsync();
 }
 
+Require(!await databaseCreator.HasTablesAsync(), "HasTablesAsync returned true after seeding tables were dropped.");
 Require(await context.Database.EnsureCreatedAsync(), "EnsureCreatedAsync did not create the live test tables.");
 Require(!await context.Database.EnsureCreatedAsync(), "Second EnsureCreatedAsync was not idempotent.");
+Require(await databaseCreator.HasTablesAsync(), "HasTablesAsync returned false after EnsureCreatedAsync created tables.");
 
 var mismatchMode = mode == OpenGaussCompatibilityMode.PG
     ? OpenGaussCompatibilityMode.A
@@ -1011,6 +1098,73 @@ Require(
     "Graph scenario left the provider connection open.");
 Console.WriteLine($"LIVE_GRAPH_OK mode={mode} orphan=1 manyToMany=1 mixed=1 check=1");
 
+var permissionConnectionString = Environment.GetEnvironmentVariable("OPENGAUSS_TEST_PERMISSION_CONNECTION_STRING");
+if (string.IsNullOrWhiteSpace(permissionConnectionString))
+{
+    Console.WriteLine($"LIVE_PERMISSION_SKIPPED mode={mode}");
+}
+else
+{
+    var permissionOptions = new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(permissionConnectionString, builder => builder.CompatibilityMode(OpenGaussCompatibilityMode.PG))
+        .Options;
+    await using var permissionContext = new LiveContext(permissionOptions);
+    var permissionCreator = permissionContext.GetService<IRelationalDatabaseCreator>();
+    Require(await permissionCreator.ExistsAsync(), "ExistsAsync returned false for the restricted-permission database.");
+    Require(
+        await permissionContext.Database.CanConnectAsync(),
+        "CanConnectAsync returned false for the restricted-permission database.");
+    Require(
+        !await permissionCreator.HasTablesAsync(),
+        "HasTablesAsync returned true for the empty restricted-permission database.");
+    Exception? permissionFailure = null;
+    try
+    {
+        await permissionContext.Database.EnsureCreatedAsync();
+    }
+    catch (Exception exception)
+    {
+        permissionFailure = exception;
+    }
+    Require(permissionFailure is not null, "EnsureCreatedAsync did not fail without table-creation permission.");
+    Require(
+        ContainsSqlState(permissionFailure!, "42501"),
+        "Permission failure did not preserve SQLSTATE 42501.");
+    Require(!await permissionCreator.HasTablesAsync(), "Permission failure left tables behind.");
+    Require(
+        permissionContext.Database.GetDbConnection().State == ConnectionState.Closed,
+        "Permission failure left the connection open.");
+    Console.WriteLine($"LIVE_PERMISSION_OK mode={mode} canConnect=1 createRejected=1 state=42501 cleanup=1");
+}
+
+var deleteConnectionString = Environment.GetEnvironmentVariable("OPENGAUSS_TEST_DELETE_CONNECTION_STRING");
+if (string.IsNullOrWhiteSpace(deleteConnectionString))
+{
+    Console.WriteLine($"LIVE_DELETE_SKIPPED mode={mode}");
+}
+else
+{
+    var deleteOptions = new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(deleteConnectionString, builder => builder.CompatibilityMode(OpenGaussCompatibilityMode.PG))
+        .Options;
+    await using var deleteContext = new LiveContext(deleteOptions);
+    var deleteCreator = deleteContext.GetService<IRelationalDatabaseCreator>();
+    Require(await deleteCreator.ExistsAsync(), "ExistsAsync returned false for the dedicated delete database.");
+    Require(
+        await deleteContext.Database.EnsureDeletedAsync(),
+        "EnsureDeletedAsync returned false for the dedicated delete database.");
+    Require(
+        !await deleteCreator.ExistsAsync(),
+        "EnsureDeletedAsync did not drop the dedicated delete database.");
+    Require(
+        !await deleteContext.Database.EnsureDeletedAsync(),
+        "Second EnsureDeletedAsync returned true for an already deleted database.");
+    Require(
+        deleteContext.Database.GetDbConnection().State == ConnectionState.Closed,
+        "EnsureDeletedAsync left the connection open.");
+    Console.WriteLine($"LIVE_DELETE_OK mode={mode} existsBefore=1 dropped=1 idempotent=1 cleanup=1");
+}
+
 var connection = context.Database.GetDbConnection();
 if (connection.State != ConnectionState.Open)
 {
@@ -1036,8 +1190,8 @@ static bool ContainsSqlState(Exception exception, string sqlState)
 {
     for (Exception? current = exception; current is not null; current = current.InnerException)
     {
-        if (current is PostgresException postgresException
-            && string.Equals(postgresException.SqlState, sqlState, StringComparison.Ordinal))
+        if (current is DbException dbException
+            && string.Equals(dbException.SqlState, sqlState, StringComparison.Ordinal))
         {
             return true;
         }
