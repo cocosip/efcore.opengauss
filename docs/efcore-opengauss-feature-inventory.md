@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Offline EF Core 10 vertical slice implemented and tested on `efcore/10.0` against published `OpenGaussConnector` 0.2.0; live acceptance and remaining P0 features pending |
+| Status | EF Core 10 vertical slice implemented and tested on `efcore/10.0` against published `OpenGaussConnector` 0.2.0, with expanded live provider/catalog/migration/tooling evidence in PG/A/B/C/D; full acceptance, CI and remaining P0 features pending |
 | Date | 2026-12-22 |
 | Design | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Progress | [efcore.opengauss Development Progress](efcore-opengauss-development-progress.md) |
@@ -14,9 +14,9 @@
 | State | Count | Meaning |
 | --- | --- | --- |
 | Total features | 54 (47 P0, 7 P1) | CFG 3, CON 3, MOD 2, MAP 5, SQL 2, QRY 11, UPD 3, TXN 3, SCH 2, MIG 7, DES 3, DIAG 1, PKG 9 |
-| Verified | 1 of 54 | Implementation and applicable offline acceptance evidence recorded on `efcore/10.0`: PKG-01 |
+| Verified | 3 of 54 | Implementation and applicable offline/live acceptance evidence recorded on `efcore/10.0`: PKG-01, MIG-04, PKG-07 |
 | Implemented (awaiting live evidence) | 36 of 54 | Code and offline/live tests recorded on `efcore/10.0`; full acceptance/CI still pending: CFG-01, CFG-02, CFG-03, CON-01, MOD-01, MOD-02, MAP-01, MAP-02, MAP-03, MAP-04, MAP-05, SQL-01, SQL-02, QRY-01, QRY-02, QRY-03, QRY-04, QRY-05, QRY-06, QRY-07, QRY-08, QRY-10, QRY-11, UPD-01, UPD-02, TXN-02, SCH-02, MIG-01, MIG-02, MIG-03, MIG-06, DES-01, DES-02, DES-03, PKG-02, PKG-04 |
-| Not started | 17 of 54 | No complete implementation/acceptance on this branch yet; partial code paths are not counted as implemented |
+| Not started | 15 of 54 | No complete implementation/acceptance on this branch yet; partial code paths are not counted as implemented |
 | Deferred (not counted above) | 7 capability groups | Explicitly outside the current release; see section 4 |
 
 ## 2. First-Release and Post-Release Features
@@ -60,7 +60,7 @@
 | MIG-01 | Migrations SQL generator core operations across modes: create/drop/rename table, add/drop/alter/rename column, primary/foreign/unique constraints, indexes and index renames/options, sequences, comments, raw `Sql` operations and authorized schema drop | P0 | 8, 9, 10 | Per-operation SQL assertions on each branch and mode, including identifier quoting, and one live upgrade/rollback cycle per mode; unsupported operations fail clearly or are documented boundaries; EF-specific generator signatures are branch-local | Implemented (awaiting live evidence) |
 | MIG-02 | Migrations history and application across modes: history table SQL/scripts, applied-migration queries, insert statements, migrator apply/rollback and pending-model behavior | P0 | 8, 9, 10 | Per-mode history table DDL/queries tested; live apply/list/rollback works in each mode; EF9/10 pending-model check behavior is tested and EF8 behavior documented | Implemented (awaiting live evidence) |
 | MIG-03 | Migration concurrency: EF9/10 transaction-scoped exclusive history-table lock via `IHistoryRepository.AcquireDatabaseLock`; EF8 external serialization contract | P0 | 8, 9, 10 | EF9/10 live concurrent-migration test proves one waits/fails cleanly and lock releases on commit/rollback/error; EF8 has documented serialization plus a negative/boundary test showing no API claim | Implemented (awaiting live evidence) |
-| MIG-04 | Idempotent migration scripts and bundle/CLI script generation behavior | P1 | 8, 9, 10 | `dotnet ef migrations script --idempotent` generated SQL assertion and live application on a fresh and already-migrated database; re-running is safe and no unsupported option is emitted | Not started |
+| MIG-04 | Idempotent migration scripts and bundle/CLI script generation behavior | P1 | 8, 9, 10 | `dotnet ef migrations script --idempotent` generated SQL assertion and live application on a fresh and already-migrated database; re-running is safe and no unsupported option is emitted | Verified (`dotnet ef` 10.0.15; PG/A/B/C/D live apply and double-apply) |
 | MIG-05 | Sequences and value generation: sequence DDL baseline, explicit sequence-backed values and optional HiLo | P1 | 8, 9, 10 | Create/alter/drop sequence SQL, schema/step/start boundary tests; sequence-backed key generation and rollback tests; only claimed once implemented | Not started |
 | MIG-06 | Data-seeding migration operations produced by `HasData`: `InsertData`, `UpdateData`, `DeleteData` and migration differences for seeded rows | P0 | 8, 9, 10 | SQL and live migration tests for initial seed insert, seed update, seed delete and idempotent subsequent migrations; column/default/null mappings and key values follow EF contracts | Implemented (awaiting live evidence) |
 | MIG-07 | Runtime seeding hooks `UseSeeding`/`UseAsyncSeeding` and their EF9+ initialization behavior | P1 | 9, 10 | EF9/EF10 tests prove seeding runs on the expected initialization path, async cancellation/errors propagate and EF8 is documented as not applicable | Not started |
@@ -74,7 +74,7 @@
 | PKG-04 | Isolated `PackageConsumer`: restore from local feed plus public NuGet only and run a minimal CRUD/transaction/migration scenario | P0 | 8, 9, 10 | On tag workflow, isolated consumer restores the packed provider and runs successfully; package verification proves no project-reference leak | Implemented (awaiting live evidence) |
 | PKG-05 | CI/CD workflow: Windows/Linux matrix, SDKs 8/9/10, Release build/test, pack, package-shape check, stable version/tag and branch-ancestor checks, protected publish job | P0 | 8, 9, 10 | CI passes on branch/master PR and push; invalid tag/version/branch fails the check; tag verification and publish job wiring verified without unauthorized publishing | Not started |
 | PKG-06 | Live acceptance suite and environment record: openGauss 7.0.0 LTS PG/A/B/C/D profiles covering types, queries, concurrency, transactions/savepoints, migrations, reverse engineering and retry cases | P0 | 8, 9, 10 | Opt-in live matrix on each branch records OS/runtime/EF/provider/connector/openGauss/mode/TLS and pass/fail/skip counts per mode; authorized objects cleaned up; every P0 live-dependent feature has evidence or stays unverified | Not started |
-| PKG-07 | Tooling consumer: isolated `dotnet ef migrations add/script/database update` and `dbcontext scaffold` run using packed provider | P1 | 8, 9, 10 | Isolated CLI run on each branch produces migrations, applies/rolls back and scaffolds a compilable context; outputs and versions recorded | Not started |
+| PKG-07 | Tooling consumer: isolated `dotnet ef migrations add/script/database update` and `dbcontext scaffold` run using packed provider | P1 | 8, 9, 10 | Isolated CLI run on each branch produces migrations, applies/rolls back and scaffolds a compilable context; outputs and versions recorded | Verified (`dotnet ef` 10.0.15; packed provider; PG/A/B/C/D live) |
 | PKG-08 | Documentation set: package README, version support matrix, behavior/limitations, repository guidelines, feature/gap/release inventories owned per branch; unified PG/A/B/C/D mode configuration and per-mode verification table | P0 | 8, 9, 10 | Documentation lists install, versions/TFMs, all supported modes and their verified/unsupported differences, limitations, examples and verification status; no credentials or machine-specific paths; links valid and claims match inventory/tests | Not started |
 | PKG-09 | Release execution: branch gate checklist, tag creation and NuGet publish only after explicit authorization | P0 | 8, 9, 10 | Per-branch release checklist completed; stable tag passes CI; published package matches verified artifact; no push/tag/publish occurs without authorization | Not started |
 

@@ -202,6 +202,21 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
 
         [Fact]
+        public void Scaffolding_precision_probe_accepts_unconstrained_precision_with_scale()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            var probe = source.FindMapping(
+                typeof(decimal),
+                storeTypeName: null,
+                precision: null,
+                scale: 4);
+            Assert.NotNull(probe);
+            Assert.Null(probe.Precision);
+            Assert.Equal("numeric", probe.StoreType);
+        }
+
+        [Fact]
         public void Primitive_collection_contains_and_tag_comments_generate_sql()
         {
             using var context = new TestContext(OpenGaussCompatibilityMode.PG);

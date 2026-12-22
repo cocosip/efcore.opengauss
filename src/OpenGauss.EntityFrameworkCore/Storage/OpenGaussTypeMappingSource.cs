@@ -556,17 +556,13 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 scale = 18;
             }
 
-            if (precision is null && scale is not null)
-            {
-                throw new ArgumentException("Numeric scale requires a precision.");
-            }
-
-            if (precision is < 1 or > 38)
+            if (precision is not null and (< 1 or > 38))
             {
                 throw new ArgumentOutOfRangeException(nameof(precision), precision, "Numeric precision must be between 1 and 38.");
             }
 
-            if (scale is < 0 || scale > precision)
+            if (scale is not null and (< 0 or > 38)
+                || precision is not null && scale > precision)
             {
                 throw new ArgumentOutOfRangeException(nameof(scale), scale, "Numeric scale must be between 0 and precision.");
             }
