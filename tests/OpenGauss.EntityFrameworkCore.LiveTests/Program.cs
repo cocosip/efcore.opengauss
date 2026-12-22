@@ -415,6 +415,86 @@ Require(
     rawConnection.State == ConnectionState.Closed,
     "UseTransaction block left the provider connection open.");
 
+context.ChangeTracker.Clear();
+var commitConnection = context.Database.GetDbConnection();
+var rawCommitMarker = "use-tx-commit-" + Guid.NewGuid().ToString("N");
+await commitConnection.OpenAsync();
+try
+{
+    await using (var rawCommit = await commitConnection.BeginTransactionAsync())
+    {
+        await context.Database.UseTransactionAsync(rawCommit);
+        var rawCommitItem = new LiveItem { Name = rawCommitMarker, Score = 8m };
+        context.Items.Add(rawCommitItem);
+        await context.SaveChangesAsync();
+        Require(rawCommitItem.Id > 0, "UseTransaction commit insert did not read back the serial key.");
+        await rawCommit.CommitAsync();
+        await context.Database.UseTransactionAsync(null);
+    }
+}
+finally
+{
+    await context.Database.CloseConnectionAsync();
+    if (commitConnection.State != ConnectionState.Closed)
+    {
+        await commitConnection.CloseAsync();
+    }
+}
+context.ChangeTracker.Clear();
+Require(
+    await context.Items.AnyAsync(i => i.Name == rawCommitMarker),
+    "UseTransaction commit did not persist the row.");
+Require(
+    commitConnection.State == ConnectionState.Closed,
+    "UseTransaction commit block left the provider connection open.");
+
+var isolationMarker = "isolation-" + Guid.NewGuid().ToString("N");
+await using (var isolationTransaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted))
+{
+    var isolationSql = mode == OpenGaussCompatibilityMode.B
+        ? "SELECT current_setting('transaction_isolation') AS `Value`"
+        : "SELECT current_setting('transaction_isolation') AS \"Value\"";
+    var observedIsolation = await context.Database.SqlQueryRaw<string>(isolationSql).SingleAsync();
+    Require(
+        string.Equals(observedIsolation, "read committed", StringComparison.OrdinalIgnoreCase),
+        $"Expected READ COMMITTED isolation, observed '{observedIsolation}'.");
+    var isolatedItem = new LiveItem { Name = isolationMarker, Score = 7m };
+    context.Items.Add(isolatedItem);
+    await context.SaveChangesAsync();
+    Require(isolatedItem.Id > 0, "Isolation transaction insert did not read back the serial key.");
+    await isolationTransaction.CommitAsync();
+}
+context.ChangeTracker.Clear();
+Require(
+    await context.Items.AnyAsync(i => i.Name == isolationMarker),
+    "READ COMMITTED transaction commit did not persist the row.");
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Isolation transaction left the provider connection open.");
+
+using (var canceledTransaction = new CancellationTokenSource())
+{
+    canceledTransaction.Cancel();
+    var observedCanceledBegin = false;
+    try
+    {
+        await context.Database.BeginTransactionAsync(canceledTransaction.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        observedCanceledBegin = true;
+    }
+
+    Require(observedCanceledBegin, "Pre-canceled BeginTransactionAsync did not throw OperationCanceledException.");
+}
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Canceled BeginTransactionAsync left the provider connection open.");
+Require(await context.Items.CountAsync() >= 0, "Context was not reusable after canceled BeginTransactionAsync.");
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Reuse after canceled BeginTransactionAsync left the provider connection open.");
+
 using (var canceled = new CancellationTokenSource())
 {
     canceled.Cancel();
