@@ -82,7 +82,7 @@ namespace OpenGauss.EntityFrameworkCore.Design
             }
         }
 
-        private DatabaseModel ReadModel(DbConnection connection, DatabaseModelFactoryOptions options)
+        internal DatabaseModel ReadModel(DbConnection connection, DatabaseModelFactoryOptions options)
         {
             var database = new DatabaseModel
             {
