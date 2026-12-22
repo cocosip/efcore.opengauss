@@ -222,6 +222,19 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 () => context.Blogs
                     .Where(b => EF.Functions.Collate(b.Name, "C") == "seed")
                     .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.Normalize() == "seed")
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => new Dictionary<string, int>().ContainsKey(b.Name))
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .GroupBy(b => new { Collated = EF.Functions.Collate(b.Name, "C"), b.Id })
+                    .Select(g => g.Key)
+                    .ToQueryString());
         }
 
         [Fact]
