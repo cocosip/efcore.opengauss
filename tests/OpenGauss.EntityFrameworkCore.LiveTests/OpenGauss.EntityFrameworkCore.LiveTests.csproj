@@ -6,6 +6,7 @@
     <RootNamespace>OpenGauss.EntityFrameworkCore.LiveTests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <ProjectReference Include="../../src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj" />
   </ItemGroup>
 </Project>

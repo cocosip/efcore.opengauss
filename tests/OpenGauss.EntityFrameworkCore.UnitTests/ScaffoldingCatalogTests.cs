@@ -168,7 +168,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                         ["public", "Blogs", "ix_expr", false, null, "0", "0"]);
                 }
 
-                if (sql.Contains("FROM information_schema.sequences", StringComparison.Ordinal))
+                if (sql.Contains("pg_sequence_parameters", StringComparison.Ordinal))
                 {
                     return Rows(
                         ["sequence_schema", "sequence_name", "data_type", "start_value", "increment", "minimum_value",

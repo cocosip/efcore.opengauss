@@ -6,7 +6,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Scaffolding;
+using Microsoft.Extensions.DependencyInjection;
 using OpenGaussConnector;
+using OpenGauss.EntityFrameworkCore.Design;
 
 var enabled = string.Equals(
     Environment.GetEnvironmentVariable("OPENGAUSS_RUN_LIVE_TESTS"), "1", StringComparison.Ordinal);
@@ -254,6 +259,39 @@ using (var canceled = new CancellationTokenSource())
 
     Require(observedCancellation, "Pre-canceled query did not throw OperationCanceledException.");
 }
+
+var designServices = new ServiceCollection();
+designServices.AddLogging();
+designServices.AddEntityFrameworkDesignTimeServices();
+new OpenGaussDesignTimeServices().ConfigureDesignTimeServices(designServices);
+using var designProvider = designServices.BuildServiceProvider();
+var modelFactory = designProvider.GetRequiredService<IDatabaseModelFactory>();
+var catalog = modelFactory.Create(
+    connectionString,
+    new DatabaseModelFactoryOptions(
+        tables:
+        [
+            "gaussdb.OpenGaussProviderLiveItems",
+            "gaussdb.OpenGaussProviderLiveTypedItems",
+            "gaussdb.OpenGaussProviderLiveParents",
+            "gaussdb.OpenGaussProviderLiveChildren"
+        ],
+        schemas: ["gaussdb"]));
+Require(catalog.Tables.Count == 4, $"Reverse engineering found {catalog.Tables.Count} selected tables instead of 4.");
+var catalogTyped = catalog.Tables.Single(table => table.Name == "OpenGaussProviderLiveTypedItems");
+Require(
+    catalogTyped.Columns.Any(column => column.Name == "Id" && column.ValueGenerated == ValueGenerated.OnAdd),
+    "Reverse engineering did not preserve the serial key metadata.");
+Require(
+    catalogTyped.Columns.Any(column =>
+        column.Name == "Numbers" && column.StoreType?.Contains("[]", StringComparison.Ordinal) == true),
+    "Reverse engineering did not preserve the primitive array store type.");
+var allCatalog = modelFactory.Create(connectionString, new DatabaseModelFactoryOptions());
+Require(
+    allCatalog.Tables.Any(table => table.Schema == "gaussdb" && table.Name == "OpenGaussProviderLiveItems"),
+    "Unfiltered reverse engineering did not include the provider test table.");
+Console.WriteLine(
+    $"LIVE_CATALOG_OK mode={mode} selectedTables={catalog.Tables.Count} allTables={allCatalog.Tables.Count}");
 
 var connection = context.Database.GetDbConnection();
 await connection.OpenAsync();
