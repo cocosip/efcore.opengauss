@@ -223,6 +223,24 @@ Require(
     mismatchContext.Database.GetDbConnection().State == ConnectionState.Closed,
     "Mismatched connection was left open.");
 
+var autoConnectionString = new OpenGaussConnectionStringBuilder(connectionString)
+{
+    CompatibilityMode = OpenGaussCompatibilityMode.Auto
+}.ConnectionString;
+await using var autoModeContext = new LiveContext(
+    new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(autoConnectionString, builder => builder.CompatibilityMode(mode))
+        .Options);
+await autoModeContext.Database.OpenConnectionAsync();
+Require(
+    autoModeContext.Database.GetDbConnection().State == ConnectionState.Open,
+    "Auto compatibility resolution did not open the connection.");
+await autoModeContext.Database.CloseConnectionAsync();
+Require(
+    autoModeContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Auto compatibility resolution left the connection open.");
+Console.WriteLine($"LIVE_COMPATIBILITY_OK mode={mode} matrix=1 mismatchRejected=1 autoResolved=1 cleanup=1");
+
 var basicMarker = "live-" + Guid.NewGuid().ToString("N");
 await using (var transaction = await context.Database.BeginTransactionAsync())
 {
@@ -577,6 +595,84 @@ using (var canceled = new CancellationTokenSource())
 Require(
     context.Database.GetDbConnection().State == ConnectionState.Closed,
     "Pre-canceled query left the provider connection open.");
+
+using (var canceledOpen = new CancellationTokenSource())
+{
+    canceledOpen.Cancel();
+    var observedCanceledOpen = false;
+    try
+    {
+        await context.Database.OpenConnectionAsync(canceledOpen.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        observedCanceledOpen = true;
+    }
+
+    Require(observedCanceledOpen, "Pre-canceled OpenConnectionAsync did not throw OperationCanceledException.");
+}
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Pre-canceled OpenConnectionAsync left the provider connection open.");
+
+var slowReadSql = "SELECT 1 AS " + quote + "Value" + quote
+    + " FROM (SELECT pg_sleep(5)) AS sleep_source";
+using (var readCancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(150)))
+{
+    var observedInFlightReadCancellation = false;
+    try
+    {
+        await context.Database.SqlQueryRaw<int>(slowReadSql).ToListAsync(readCancellation.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        observedInFlightReadCancellation = true;
+    }
+
+    Require(observedInFlightReadCancellation, "In-flight read cancellation did not throw OperationCanceledException.");
+}
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "In-flight read cancellation left the provider connection open.");
+Require(await context.Items.CountAsync() >= 0, "Context was not reusable after in-flight read cancellation.");
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Reuse after in-flight read cancellation left the provider connection open.");
+
+var slowWriteMarker = "slow-write-" + Guid.NewGuid().ToString("N");
+var slowWriteItem = new LiveItem { Name = slowWriteMarker, Score = 9m };
+context.Items.Add(slowWriteItem);
+await context.SaveChangesAsync();
+context.ChangeTracker.Clear();
+var slowWriteSql = "UPDATE " + quote + "OpenGaussProviderLiveItems" + quote
+    + " SET " + quote + "Name" + quote + " = 'should-not-commit'"
+    + " WHERE " + quote + "Id" + quote + " = " + slowWriteItem.Id
+    + " AND (SELECT count(*) FROM (SELECT pg_sleep(5)) AS sleep_source) = 1";
+using (var writeCancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(150)))
+{
+    var observedInFlightWriteCancellation = false;
+    try
+    {
+        await context.Database.ExecuteSqlRawAsync(slowWriteSql, writeCancellation.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        observedInFlightWriteCancellation = true;
+    }
+
+    Require(observedInFlightWriteCancellation, "In-flight write cancellation did not throw OperationCanceledException.");
+}
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "In-flight write cancellation left the provider connection open.");
+Require(
+    await context.Items.AnyAsync(item => item.Id == slowWriteItem.Id && item.Name == slowWriteMarker),
+    "Canceled write modified the row.");
+Require(await context.Items.CountAsync() >= 1, "Context was not reusable after in-flight write cancellation.");
+Require(
+    await context.Items.Where(item => item.Id == slowWriteItem.Id).ExecuteDeleteAsync() == 1,
+    "Cleanup after in-flight write cancellation did not delete the marker row.");
+Console.WriteLine($"LIVE_CANCELLATION_OK mode={mode} preOpen=1 preQuery=1 inFlightRead=1 inFlightWrite=1 reusable=1");
 
 var ambientOptions = new TransactionOptions
 {
