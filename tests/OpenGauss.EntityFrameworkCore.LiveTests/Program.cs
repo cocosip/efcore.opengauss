@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Scaffolding;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using OpenGaussConnector;
 using OpenGauss.EntityFrameworkCore.Design;
@@ -61,6 +62,7 @@ try
                  "OpenGaussProviderLiveTypedItems",
                  "OpenGaussProviderLiveItems",
                  "OpenGaussProviderLiveMigrated",
+                 "OpenGaussProviderLiveSequenceItems",
                  "__LiveMigrationsHistory"
              })
     {
@@ -68,6 +70,11 @@ try
         command.CommandText = "DROP TABLE IF EXISTS " + quote + table + quote;
         await command.ExecuteNonQueryAsync();
     }
+
+    await using var sequenceCleanup = cleanupConnection.CreateCommand();
+    sequenceCleanup.CommandText = "DROP SEQUENCE IF EXISTS "
+        + quote + "gaussdb" + quote + "." + quote + "live_sequence_seq" + quote;
+    await sequenceCleanup.ExecuteNonQueryAsync();
 }
 finally
 {
@@ -441,6 +448,33 @@ await using (var checkCommand = migrationContext.Database.GetDbConnection().Crea
 Require(tableDropped, "Migration Down did not drop the migrated table.");
 Console.WriteLine($"LIVE_MIGRATION_OK mode={mode} applied=1 rolledBack=1");
 
+var sequenceOptions = new DbContextOptionsBuilder<LiveSequenceContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using var sequenceContext = new LiveSequenceContext(sequenceOptions);
+await sequenceContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+var sequenceRollbackName = "sequence-rollback-" + Guid.NewGuid().ToString("N");
+await using (var transaction = await sequenceContext.Database.BeginTransactionAsync())
+{
+    var rolledBack = new LiveSequenceItem { Name = sequenceRollbackName };
+    sequenceContext.Items.Add(rolledBack);
+    await sequenceContext.SaveChangesAsync();
+    Require(rolledBack.Id > 0, "Sequence default did not assign a positive rollback key.");
+    await transaction.RollbackAsync();
+    sequenceContext.ChangeTracker.Clear();
+    Require(
+        !await sequenceContext.Items.AnyAsync(item => item.Name == sequenceRollbackName),
+        "Sequence transaction rollback left the row visible.");
+}
+
+var sequenceCommitName = "sequence-commit-" + Guid.NewGuid().ToString("N");
+var committed = new LiveSequenceItem { Name = sequenceCommitName };
+sequenceContext.Items.Add(committed);
+await sequenceContext.SaveChangesAsync();
+Require(committed.Id > 0, "Sequence default did not assign a positive commit key.");
+Require(await sequenceContext.Items.CountAsync() == 1, "Sequence committed table count mismatch.");
+Console.WriteLine($"LIVE_SEQUENCE_OK mode={mode} explicit=1 rollback=1 commit=1");
+
 var connection = context.Database.GetDbConnection();
 if (connection.State != ConnectionState.Open)
 {
@@ -536,6 +570,33 @@ public sealed class LiveChild
     public int ParentId { get; set; }
     public string Label { get; set; } = string.Empty;
     public LiveParent Parent { get; set; } = null!;
+}
+
+public sealed class LiveSequenceContext(DbContextOptions<LiveSequenceContext> options) : DbContext(options)
+{
+    public DbSet<LiveSequenceItem> Items => Set<LiveSequenceItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasSequence<long>("live_sequence_seq", "gaussdb")
+            .StartsAt(1)
+            .IncrementsBy(1);
+        modelBuilder.Entity<LiveSequenceItem>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveSequenceItems", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id)
+                .HasDefaultValueSql("nextval('gaussdb.live_sequence_seq')")
+                .ValueGeneratedOnAdd();
+            entity.Property(item => item.Name).HasMaxLength(120);
+        });
+    }
+}
+
+public sealed class LiveSequenceItem
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 
 public sealed class LiveMigratedItem
