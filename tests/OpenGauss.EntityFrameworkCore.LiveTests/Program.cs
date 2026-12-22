@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -578,6 +579,77 @@ Require(committed.Id > 0, "Sequence default did not assign a positive commit key
 Require(await sequenceContext.Items.CountAsync() == 1, "Sequence committed table count mismatch.");
 Console.WriteLine($"LIVE_SEQUENCE_OK mode={mode} explicit=1 rollback=1 commit=1");
 
+var defaultLogs = new List<string>();
+var defaultLogOptions = new DbContextOptionsBuilder<LiveContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .LogTo(line => defaultLogs.Add(line))
+    .Options;
+await using var defaultLogContext = new LiveContext(defaultLogOptions);
+Require(
+    !defaultLogContext.GetService<IDbContextOptions>()
+        .FindExtension<CoreOptionsExtension>()!
+        .IsSensitiveDataLoggingEnabled,
+    "Sensitive data logging must be disabled by default.");
+var defaultLogSecret = "log-secret-" + Guid.NewGuid().ToString("N");
+Require(
+    await defaultLogContext.Items.CountAsync(item => item.Name == defaultLogSecret) == 0,
+    "Default logging query returned an unexpected match.");
+Require(defaultLogs.Count > 0, "Default logging captured no messages.");
+Require(
+    !defaultLogs.Any(line => line.Contains(defaultLogSecret, StringComparison.Ordinal)),
+    "Default EF logs leaked a parameter value.");
+var connectorPassword = new OpenGaussConnectionStringBuilder(connectionString).Password;
+if (!string.IsNullOrEmpty(connectorPassword))
+{
+    Require(
+        !defaultLogs.Any(line => line.Contains(connectorPassword, StringComparison.Ordinal)),
+        "Default EF logs leaked the connection password.");
+}
+Require(
+    defaultLogContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Default logging query left the provider connection open.");
+
+var sensitiveLogs = new List<string>();
+var sensitiveSecret = "sensitive-log-" + Guid.NewGuid().ToString("N");
+var sensitiveLogOptions = new DbContextOptionsBuilder<LiveContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .LogTo(line => sensitiveLogs.Add(line))
+    .EnableSensitiveDataLogging()
+    .Options;
+await using var sensitiveLogContext = new LiveContext(sensitiveLogOptions);
+Require(
+    await sensitiveLogContext.Items.CountAsync(item => item.Name == sensitiveSecret) == 0,
+    "Sensitive logging query returned an unexpected match.");
+Require(
+    sensitiveLogs.Any(line => line.Contains(sensitiveSecret, StringComparison.Ordinal)),
+    "EnableSensitiveDataLogging did not delegate parameter logging to EF Core.");
+
+var interceptor = new LiveCommandInterceptor();
+var interceptorOptions = new DbContextOptionsBuilder<LiveContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .AddInterceptors(interceptor)
+    .Options;
+await using var interceptorContext = new LiveContext(interceptorOptions);
+Require(await interceptorContext.Items.CountAsync() >= 0, "Async interceptor query returned an unexpected negative count.");
+Require(interceptor.ReaderAsyncCalls > 0, "Async reader interceptor was not invoked.");
+Require(interceptorContext.Items.Count() >= 0, "Sync interceptor query returned an unexpected negative count.");
+Require(interceptor.ReaderSyncCalls > 0, "Sync reader interceptor was not invoked.");
+var syncDeleteMarker = "no-match-sync-" + Guid.NewGuid().ToString("N");
+Require(
+    interceptorContext.Items.Where(item => item.Name == syncDeleteMarker).ExecuteDelete() == 0,
+    "Sync interceptor delete affected unexpected rows.");
+Require(interceptor.NonQuerySyncCalls > 0, "Sync non-query interceptor was not invoked.");
+var asyncDeleteMarker = "no-match-async-" + Guid.NewGuid().ToString("N");
+Require(
+    await interceptorContext.Items.Where(item => item.Name == asyncDeleteMarker).ExecuteDeleteAsync() == 0,
+    "Async interceptor delete affected unexpected rows.");
+Require(interceptor.NonQueryAsyncCalls > 0, "Async non-query interceptor was not invoked.");
+Require(
+    interceptorContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Interceptor commands left the provider connection open.");
+Console.WriteLine(
+    $"LIVE_DIAGNOSTICS_OK mode={mode} defaultLogSafe=1 sensitive=1 readerSync={interceptor.ReaderSyncCalls} readerAsync={interceptor.ReaderAsyncCalls} nonQuerySync={interceptor.NonQuerySyncCalls} nonQueryAsync={interceptor.NonQueryAsyncCalls}");
+
 var connection = context.Database.GetDbConnection();
 if (connection.State != ConnectionState.Open)
 {
@@ -717,6 +789,52 @@ public sealed class SeededItem
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+}
+
+public sealed class LiveCommandInterceptor : DbCommandInterceptor
+{
+    public int ReaderSyncCalls { get; private set; }
+    public int ReaderAsyncCalls { get; private set; }
+    public int NonQuerySyncCalls { get; private set; }
+    public int NonQueryAsyncCalls { get; private set; }
+
+    public override InterceptionResult<DbDataReader> ReaderExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result)
+    {
+        ReaderSyncCalls++;
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        ReaderAsyncCalls++;
+        return ValueTask.FromResult(result);
+    }
+
+    public override InterceptionResult<int> NonQueryExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result)
+    {
+        NonQuerySyncCalls++;
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
+    {
+        NonQueryAsyncCalls++;
+        return ValueTask.FromResult(result);
+    }
 }
 
 public sealed class LiveMigratedItem
