@@ -245,7 +245,9 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.NotNull(mappings.FindMapping("interval"));
 
             Assert.Null(mappings.FindMapping("jsonb"));
-            Assert.Null(mappings.FindMapping("integer[]"));
+            Assert.NotNull(mappings.FindMapping("integer[]"));
+            Assert.Null(mappings.FindMapping("integer[][]"));
+            Assert.Null(mappings.FindMapping("jsonb[]"));
             Assert.NotNull(mappings.FindMapping("char(2)"));
             Assert.Null(mappings.FindMapping("xml"));
             Assert.Null(mappings.FindMapping("USER-DEFINED"));

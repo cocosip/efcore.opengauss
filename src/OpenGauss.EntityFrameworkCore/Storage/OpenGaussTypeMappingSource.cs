@@ -228,6 +228,25 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 return null;
             }
 
+            if (clrType is null && storeBase is not null && storeBase.EndsWith("[]", StringComparison.Ordinal))
+            {
+                var elementStoreType = storeBase[..^2].Trim();
+                if (elementStoreType.Length == 0 || elementStoreType.EndsWith("[]", StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                var elementMapping = FindMapping(elementStoreType) as RelationalTypeMapping;
+                if (elementMapping is null || elementMapping.ClrType.IsArray)
+                {
+                    return null;
+                }
+
+                return new OpenGaussPrimitiveCollectionTypeMapping(
+                    elementMapping.ClrType.MakeArrayType(),
+                    elementMapping);
+            }
+
             if (clrType is null)
             {
                 clrType = storeBase is null ? null : DefaultClrType(storeBase);

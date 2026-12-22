@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using OpenGaussConnector;
 
@@ -39,6 +40,20 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
     {
         public static TheoryData<OpenGaussCompatibilityMode> Modes
             => OptionsAndMappingsTests.Modes;
+
+        [Fact]
+        public void Store_type_only_array_lookup_resolves_primitive_element_types()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            Assert.Equal(typeof(int[]), source.FindMapping("integer[]")?.ClrType);
+            Assert.Equal("integer[]", source.FindMapping("integer[]")?.StoreType);
+            Assert.Equal(typeof(string[]), source.FindMapping("character varying(20)[]")?.ClrType);
+            Assert.Equal("character varying(20)[]", source.FindMapping("character varying(20)[]")?.StoreType);
+            Assert.Equal(typeof(Guid[]), source.FindMapping("uuid[]")?.ClrType);
+            Assert.Null(source.FindMapping("integer[][]"));
+            Assert.Null(source.FindMapping("bytea[]"));
+        }
 
         [Theory]
         [MemberData(nameof(Modes))]
