@@ -7,6 +7,16 @@ namespace OpenGauss.EntityFrameworkCore.Storage
 {
     internal sealed class OpenGaussDatabaseCreator : RelationalDatabaseCreator
     {
+        internal const string HasTablesSql = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_class AS c
+                JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                WHERE c.relkind IN ('r', 'p')
+                  AND n.nspname = ANY(current_schemas(false))
+            )
+            """;
+
         private const string DefaultDatabase = "postgres";
         private readonly IRawSqlCommandBuilder _rawSqlCommandBuilder;
 
@@ -96,17 +106,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 cancellationToken);
 
         private IRelationalCommand CreateHasTablesCommand()
-            => _rawSqlCommandBuilder.Build(
-                """
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM pg_class AS c
-                    JOIN pg_namespace AS n ON n.oid = c.relnamespace
-                    WHERE c.relkind IN ('r', 'p', 'm', 'v', 'f')
-                      AND n.nspname NOT IN ('pg_catalog', 'information_schema')
-                      AND n.nspname NOT LIKE 'pg_toast%'
-                )
-                """);
+            => _rawSqlCommandBuilder.Build(HasTablesSql);
 
         private RelationalCommandParameterObject CreateRelationalCommandParameters()
             => new(

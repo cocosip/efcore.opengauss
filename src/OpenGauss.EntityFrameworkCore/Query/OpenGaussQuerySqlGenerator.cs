@@ -1,23 +1,45 @@
+using System;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage;
+using OpenGaussConnector;
 
 namespace OpenGauss.EntityFrameworkCore.Query
 {
     internal sealed class OpenGaussQuerySqlGenerator : QuerySqlGenerator
     {
-        public OpenGaussQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
+        private readonly OpenGaussCompatibilityMode _compatibilityMode;
+
+        public OpenGaussQuerySqlGenerator(
+            QuerySqlGeneratorDependencies dependencies,
+            OpenGaussCompatibilityMode compatibilityMode)
             : base(dependencies)
         {
+            _compatibilityMode = compatibilityMode;
+        }
+
+        protected override Expression VisitSqlBinary(SqlBinaryExpression binaryExpression)
+        {
+            if (_compatibilityMode == OpenGaussCompatibilityMode.B
+                && binaryExpression.OperatorType == ExpressionType.Add
+                && IsStringConcat(binaryExpression))
+            {
+                Sql.Append("CONCAT(");
+                Visit(binaryExpression.Left);
+                Sql.Append(", ");
+                Visit(binaryExpression.Right);
+                Sql.Append(")");
+                return binaryExpression;
+            }
+
+            return base.VisitSqlBinary(binaryExpression);
         }
 
         protected override string GetOperator(SqlBinaryExpression binaryExpression)
             => binaryExpression.OperatorType switch
             {
-                ExpressionType.Add when binaryExpression.Type == typeof(string)
-                    || binaryExpression.Left.TypeMapping?.ClrType == typeof(string)
-                    || binaryExpression.Right.TypeMapping?.ClrType == typeof(string)
+                ExpressionType.Add when IsStringConcat(binaryExpression)
                     => " || ",
 
                 ExpressionType.And when binaryExpression.Type == typeof(bool) => " AND ",
@@ -26,6 +48,11 @@ namespace OpenGauss.EntityFrameworkCore.Query
                 ExpressionType.ExclusiveOr => " # ",
                 _ => base.GetOperator(binaryExpression)
             };
+
+        private static bool IsStringConcat(SqlBinaryExpression binaryExpression)
+            => binaryExpression.Type == typeof(string)
+                || binaryExpression.Left.TypeMapping?.ClrType == typeof(string)
+                || binaryExpression.Right.TypeMapping?.ClrType == typeof(string);
 
         protected override void GenerateTop(SelectExpression selectExpression)
         {
@@ -53,6 +80,24 @@ namespace OpenGauss.EntityFrameworkCore.Query
                 Sql.Append("OFFSET ");
                 Visit(selectExpression.Offset);
             }
+        }
+
+        protected override Expression VisitTableValuedFunction(TableValuedFunctionExpression tableValuedFunctionExpression)
+        {
+            if (tableValuedFunctionExpression.IsBuiltIn
+                && string.Equals(tableValuedFunctionExpression.Name, "unnest", StringComparison.OrdinalIgnoreCase)
+                && tableValuedFunctionExpression.Arguments.Count == 1)
+            {
+                Sql.Append("unnest(");
+                Visit(tableValuedFunctionExpression.Arguments[0]);
+                Sql
+                    .Append(") AS ")
+                    .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(tableValuedFunctionExpression.Alias))
+                    .Append("(unnest)");
+                return tableValuedFunctionExpression;
+            }
+
+            return base.VisitTableValuedFunction(tableValuedFunctionExpression);
         }
 
         protected override Expression VisitCrossApply(CrossApplyExpression crossApplyExpression)
@@ -102,11 +147,18 @@ namespace OpenGauss.EntityFrameworkCore.Query
 
     internal sealed class OpenGaussQuerySqlGeneratorFactory : IQuerySqlGeneratorFactory
     {
-        public OpenGaussQuerySqlGeneratorFactory(QuerySqlGeneratorDependencies dependencies)
-            => Dependencies = dependencies;
+        private readonly OpenGaussCompatibilityMode _compatibilityMode;
+
+        public OpenGaussQuerySqlGeneratorFactory(
+            QuerySqlGeneratorDependencies dependencies,
+            OpenGaussCompatibilityMode compatibilityMode)
+        {
+            Dependencies = dependencies;
+            _compatibilityMode = compatibilityMode;
+        }
 
         private QuerySqlGeneratorDependencies Dependencies { get; }
 
-        public QuerySqlGenerator Create() => new OpenGaussQuerySqlGenerator(Dependencies);
+        public QuerySqlGenerator Create() => new OpenGaussQuerySqlGenerator(Dependencies, _compatibilityMode);
     }
 }

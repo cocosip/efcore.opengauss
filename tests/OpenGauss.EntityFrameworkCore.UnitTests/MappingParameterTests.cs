@@ -11,6 +11,9 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 {
     public sealed class MappingParameterTests
     {
+        public static TheoryData<OpenGaussCompatibilityMode> Modes
+            => OptionsAndMappingsTests.Modes;
+
         [Fact]
         public void Parameters_carry_explicit_types_nulls_and_converted_values()
         {
@@ -150,6 +153,52 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal("interval(2)", interval.StoreType);
             Assert.Equal("interval(2)", intervalParameter.DataTypeName);
             Assert.Equal(2, intervalParameter.Precision);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Mode_specific_date_and_decimal_mappings_match_server_semantics(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var dateMapping = source.FindMapping(typeof(DateOnly))!;
+            var dateParameter = Assert.IsType<OpenGaussParameter>(
+                dateMapping.CreateParameter(command, "@d", new DateOnly(2026, 12, 22)));
+            if (mode == OpenGaussCompatibilityMode.A)
+            {
+                Assert.Equal("timestamp without time zone", dateMapping.StoreType);
+                Assert.Equal("timestamp without time zone", dateParameter.DataTypeName);
+                Assert.Equal(DbType.DateTime2, dateParameter.DbType);
+                Assert.Equal(
+                    new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Unspecified),
+                    dateParameter.Value);
+            }
+            else
+            {
+                Assert.Equal("date", dateMapping.StoreType);
+                Assert.Equal("date", dateParameter.DataTypeName);
+                Assert.Equal(DbType.Date, dateParameter.DbType);
+                Assert.Equal(new DateOnly(2026, 12, 22), dateParameter.Value);
+            }
+
+            var decimalMapping = source.FindMapping(typeof(decimal))!;
+            var decimalParameter = Assert.IsType<OpenGaussParameter>(
+                decimalMapping.CreateParameter(command, "@m", 30.25m));
+            if (mode == OpenGaussCompatibilityMode.B)
+            {
+                Assert.Equal("numeric(38,18)", decimalMapping.StoreType);
+                Assert.Equal("numeric(38,18)", decimalParameter.DataTypeName);
+                Assert.Equal(38, decimalParameter.Precision);
+                Assert.Equal(18, decimalParameter.Scale);
+            }
+            else
+            {
+                Assert.Equal("numeric", decimalMapping.StoreType);
+                Assert.Equal("numeric", decimalParameter.DataTypeName);
+            }
         }
 
         [Fact]

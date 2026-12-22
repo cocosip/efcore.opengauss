@@ -82,7 +82,15 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("ltrim(", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("rtrim(", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("strpos(", sql, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains(" || ", sql, StringComparison.Ordinal);
+            if (mode == OpenGaussConnector.OpenGaussCompatibilityMode.B)
+            {
+                Assert.Contains("CONCAT(", sql, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(" || ", sql, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains(" || ", sql, StringComparison.Ordinal);
+            }
         }
 
         [Theory]

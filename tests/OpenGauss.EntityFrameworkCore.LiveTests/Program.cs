@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using OpenGaussConnector;
@@ -26,62 +30,261 @@ if (!Enum.TryParse<OpenGaussCompatibilityMode>(modeText, ignoreCase: true, out v
     throw new InvalidOperationException($"Unsupported mode '{modeText}'.");
 }
 
-var options = new DbContextOptionsBuilder<LiveContext>()
-    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
-    .Options;
+var optionsBuilder = new DbContextOptionsBuilder<LiveContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode));
+if (string.Equals(Environment.GetEnvironmentVariable("OPENGAUSS_LIVE_LOG_SQL"), "1", StringComparison.Ordinal))
+{
+    optionsBuilder.LogTo(Console.WriteLine);
+}
+var options = optionsBuilder.Options;
 await using var context = new LiveContext(options);
-if (!context.Database.IsOpenGauss())
+Require(context.Database.IsOpenGauss(), "Provider identity check failed.");
+Require(await context.Database.CanConnectAsync(), "CanConnectAsync returned false for the configured live database.");
+
+var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+var cleanupConnection = context.Database.GetDbConnection();
+await cleanupConnection.OpenAsync();
+try
 {
-    throw new InvalidOperationException("Provider identity check failed.");
+    foreach (var table in new[]
+             {
+                 "OpenGaussProviderLiveChildren",
+                 "OpenGaussProviderLiveParents",
+                 "OpenGaussProviderLiveTypedItems",
+                 "OpenGaussProviderLiveItems"
+             })
+    {
+        await using var command = cleanupConnection.CreateCommand();
+        command.CommandText = "DROP TABLE IF EXISTS " + quote + table + quote;
+        await command.ExecuteNonQueryAsync();
+    }
+}
+finally
+{
+    await cleanupConnection.CloseAsync();
 }
 
-var canConnect = await context.Database.CanConnectAsync();
-if (!canConnect)
+Require(await context.Database.EnsureCreatedAsync(), "EnsureCreatedAsync did not create the live test tables.");
+Require(!await context.Database.EnsureCreatedAsync(), "Second EnsureCreatedAsync was not idempotent.");
+
+var mismatchMode = mode == OpenGaussCompatibilityMode.PG
+    ? OpenGaussCompatibilityMode.A
+    : OpenGaussCompatibilityMode.PG;
+await using var mismatchContext = new LiveContext(
+    new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mismatchMode))
+        .Options);
+var mismatchRejected = false;
+try
 {
-    throw new InvalidOperationException("CanConnectAsync returned false for the configured live database.");
+    await mismatchContext.Database.OpenConnectionAsync();
+}
+catch (InvalidOperationException exception)
+    when (exception.Message.Contains("CompatibilityMode", StringComparison.OrdinalIgnoreCase))
+{
+    mismatchRejected = true;
+}
+finally
+{
+    if (mismatchContext.Database.GetDbConnection().State == ConnectionState.Open)
+    {
+        await mismatchContext.Database.CloseConnectionAsync();
+    }
 }
 
-await context.Database.EnsureCreatedAsync();
-var marker = "live-" + Guid.NewGuid().ToString("N");
+Require(mismatchRejected, "Mismatched compatibility mode was not rejected.");
+Require(
+    mismatchContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Mismatched connection was left open.");
+
+var basicMarker = "live-" + Guid.NewGuid().ToString("N");
 await using (var transaction = await context.Database.BeginTransactionAsync())
 {
-    var item = new LiveItem { Name = marker, Score = 1.25m };
+    var item = new LiveItem { Name = basicMarker, Score = 1.25m };
     context.Items.Add(item);
     await context.SaveChangesAsync();
-    if (item.Id <= 0)
-    {
-        throw new InvalidOperationException("Generated key was not read back.");
-    }
+    Require(item.Id > 0, "Generated key was not read back.");
 
-    item.Name = marker + "-updated";
+    item.Name = basicMarker + "-updated";
     await context.SaveChangesAsync();
     var polled = await context.Items.SingleAsync(i => i.Id == item.Id);
-    if (polled.Name != item.Name || polled.Score != 1.25m)
-    {
-        throw new InvalidOperationException("Live round-trip mismatch.");
-    }
+    Require(polled.Name == item.Name && polled.Score == 1.25m, "Live round-trip mismatch.");
 
     await transaction.RollbackAsync();
 }
 
-if (await context.Items.AnyAsync(i => i.Name == marker || i.Name == marker + "-updated"))
+Require(!await context.Items.AnyAsync(i => i.Name == basicMarker || i.Name == basicMarker + "-updated"),
+    "Rollback verification failed.");
+
+var now = new DateTime(2026, 12, 22, 12, 34, 56, DateTimeKind.Unspecified);
+var day = DateOnly.FromDateTime(now);
+var at = new TimeOnly(12, 34, 56);
+var duration = TimeSpan.FromMinutes(90);
+var key = Guid.NewGuid();
+var typedName = "live-" + Guid.NewGuid().ToString("N") + "-typed";
+var typed = new LiveTypedItem
 {
-    throw new InvalidOperationException("Rollback verification failed.");
+    Name = typedName,
+    Note = "note",
+    Amount = 12.3456m,
+    Active = true,
+    Created = now,
+    Updated = new DateTimeOffset(2026, 12, 22, 12, 34, 56, TimeSpan.Zero),
+    Day = day,
+    At = at,
+    Duration = duration,
+    Key = key,
+    Numbers = [1, 2, 3],
+    Tags = ["alpha", "beta"],
+    Payload = [1, 2, 3, 4]
+};
+context.TypedItems.Add(typed);
+await context.SaveChangesAsync();
+Require(typed.Id > 0, "Typed generated key was not read back.");
+
+var roundTrip = await context.TypedItems.SingleAsync(e => e.Id == typed.Id);
+Require(roundTrip.Name == typed.Name && roundTrip.Note == typed.Note && roundTrip.Amount == typed.Amount,
+    "Typed scalar round-trip mismatch.");
+Require(roundTrip.Active && roundTrip.Key == key && roundTrip.Day == day && roundTrip.At == at,
+    "Typed value round-trip mismatch.");
+Require(roundTrip.Duration == duration, "Typed interval round-trip mismatch.");
+Require(roundTrip.Numbers.SequenceEqual([1, 2, 3]) && roundTrip.Tags.SequenceEqual(["alpha", "beta"]),
+    "Typed array round-trip mismatch.");
+Require(roundTrip.Payload is [1, 2, 3, 4],
+    "Typed binary round-trip mismatch.");
+
+var filtered = await context.TypedItems
+    .Where(e => e.Name.StartsWith("live-")
+        && e.Name.Contains("typed")
+        && e.Amount > 0m
+        && e.Active
+        && e.Day > new DateOnly(2000, 1, 1)
+        && e.Numbers.Contains(3)
+        && e.Tags.Contains("alpha"))
+    .Select(e => new { e.Id, e.Name })
+    .SingleAsync();
+Require(filtered.Id == typed.Id && filtered.Name == typed.Name, "Translated query returned the wrong row.");
+
+typed.Name = typedName + "-updated";
+typed.Amount = 20.5m;
+await context.SaveChangesAsync();
+var updatedRow = await context.TypedItems.SingleAsync(e => e.Id == typed.Id);
+Require(updatedRow.Name == typed.Name && updatedRow.Amount == 20.5m, "Typed update round-trip mismatch.");
+
+var updatedCount = await context.TypedItems
+    .Where(e => e.Id == typed.Id)
+    .ExecuteUpdateAsync(setters => setters
+        .SetProperty(e => e.Name, e => e.Name + "-set")
+        .SetProperty(e => e.Amount, 30.25m));
+Require(updatedCount == 1, $"ExecuteUpdate affected {updatedCount} rows.");
+context.ChangeTracker.Clear();
+var afterSet = await context.TypedItems.AsNoTracking().SingleAsync(e => e.Id == typed.Id);
+Require(afterSet.Name == typed.Name + "-set" && afterSet.Amount == 30.25m,
+    $"ExecuteUpdate result mismatch: expected '{typed.Name}-set'/30.25, got '{afterSet.Name}'/{afterSet.Amount}.");
+
+var deletedCount = await context.TypedItems
+    .Where(e => e.Id == typed.Id)
+    .ExecuteDeleteAsync();
+Require(deletedCount == 1, $"ExecuteDelete affected {deletedCount} rows.");
+Require(!await context.TypedItems.AnyAsync(e => e.Id == typed.Id), "ExecuteDelete did not delete the row.");
+
+var parent = new LiveParent
+{
+    Name = "parent-" + Guid.NewGuid().ToString("N"),
+    Children =
+    [
+        new LiveChild { Label = "first" },
+        new LiveChild { Label = "second" }
+    ]
+};
+context.Parents.Add(parent);
+await context.SaveChangesAsync();
+Require(parent.Id > 0 && parent.Children.Count == 2 && parent.Children.All(child => child.Id > 0),
+    "Graph insert did not generate keys.");
+var parentId = parent.Id;
+var children = await context.Children.Where(c => c.ParentId == parentId).OrderBy(c => c.Label).ToListAsync();
+Require(children.Count == 2 && children[0].Label == "first" && children[1].Label == "second",
+    "Graph query mismatch.");
+children[0].Label = "first-updated";
+await context.SaveChangesAsync();
+Require(await context.Children.AnyAsync(c => c.Id == children[0].Id && c.Label == "first-updated"),
+    "Graph update mismatch.");
+context.Children.RemoveRange(children);
+await context.SaveChangesAsync();
+context.Parents.Remove(parent);
+await context.SaveChangesAsync();
+Require(!await context.Parents.AnyAsync(p => p.Id == parentId)
+    && !await context.Children.AnyAsync(c => c.ParentId == parentId),
+    "Graph delete mismatch.");
+
+var savepointName = "sp_" + Guid.NewGuid().ToString("N");
+await using (var savepointTransaction = await context.Database.BeginTransactionAsync())
+{
+    var kept = new LiveItem { Name = "kept-" + Guid.NewGuid().ToString("N"), Score = 2m };
+    context.Items.Add(kept);
+    await context.SaveChangesAsync();
+
+    await savepointTransaction.CreateSavepointAsync(savepointName);
+    var discarded = new LiveItem { Name = "discard-" + Guid.NewGuid().ToString("N"), Score = 3m };
+    context.Items.Add(discarded);
+    await context.SaveChangesAsync();
+    var discardedId = discarded.Id;
+    await savepointTransaction.RollbackToSavepointAsync(savepointName);
+    Require(!await context.Items.AnyAsync(i => i.Id == discardedId), "Savepoint rollback left the row visible.");
+    await savepointTransaction.ReleaseSavepointAsync(savepointName);
+    kept.Name = kept.Name + "-committed";
+    await context.SaveChangesAsync();
+    await savepointTransaction.CommitAsync();
 }
 
+Require(await context.Items.AnyAsync(i => i.Name.EndsWith("-committed")), "Committed savepoint work was not persisted.");
+
+using (var canceled = new CancellationTokenSource())
+{
+    canceled.Cancel();
+    var observedCancellation = false;
+    try
+    {
+        await context.Items.CountAsync(canceled.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        observedCancellation = true;
+    }
+
+    Require(observedCancellation, "Pre-canceled query did not throw OperationCanceledException.");
+}
+
+var connection = context.Database.GetDbConnection();
+await connection.OpenAsync();
+var serverVersion = connection.ServerVersion;
+await connection.CloseAsync();
 Console.WriteLine(
-    $"LIVE_TESTS_OK mode={mode} provider={context.Database.ProviderName} ef={typeof(DbContext).Assembly.GetName().Version} runtime={Environment.Version} os={Environment.OSVersion} server={context.Database.GetDbConnection().ServerVersion}");
+    $"LIVE_TESTS_OK mode={mode} provider={context.Database.ProviderName} ef={typeof(DbContext).Assembly.GetName().Version} runtime={Environment.Version} os={Environment.OSVersion} server={serverVersion}");
+
+static void Require(bool condition, string message)
+{
+    if (!condition)
+    {
+        throw new InvalidOperationException(message);
+    }
+}
 
 public sealed class LiveContext(DbContextOptions<LiveContext> options) : DbContext(options)
 {
     public DbSet<LiveItem> Items => Set<LiveItem>();
+    public DbSet<LiveTypedItem> TypedItems => Set<LiveTypedItem>();
+    public DbSet<LiveParent> Parents => Set<LiveParent>();
+    public DbSet<LiveChild> Children => Set<LiveChild>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<LiveItem>()
-            .ToTable("OpenGaussProviderLiveItems")
-            .Property(i => i.Name)
-            .HasMaxLength(120);
+        modelBuilder.Entity<LiveItem>().ToTable("OpenGaussProviderLiveItems");
+        modelBuilder.Entity<LiveItem>().Property(item => item.Name).HasMaxLength(120);
+        modelBuilder.Entity<LiveTypedItem>().ToTable("OpenGaussProviderLiveTypedItems");
+        modelBuilder.Entity<LiveTypedItem>().Property(item => item.Name).HasMaxLength(160);
+        modelBuilder.Entity<LiveParent>().ToTable("OpenGaussProviderLiveParents");
+        modelBuilder.Entity<LiveChild>().ToTable("OpenGaussProviderLiveChildren");
     }
 }
 
@@ -90,4 +293,37 @@ public sealed class LiveItem
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public decimal Score { get; set; }
+}
+
+public sealed class LiveTypedItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    public decimal Amount { get; set; }
+    public bool Active { get; set; }
+    public DateTime Created { get; set; }
+    public DateTimeOffset Updated { get; set; }
+    public DateOnly Day { get; set; }
+    public TimeOnly At { get; set; }
+    public TimeSpan Duration { get; set; }
+    public Guid Key { get; set; }
+    public int[] Numbers { get; set; } = [];
+    public string[] Tags { get; set; } = [];
+    public byte[]? Payload { get; set; }
+}
+
+public sealed class LiveParent
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<LiveChild> Children { get; set; } = [];
+}
+
+public sealed class LiveChild
+{
+    public int Id { get; set; }
+    public int ParentId { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public LiveParent Parent { get; set; } = null!;
 }

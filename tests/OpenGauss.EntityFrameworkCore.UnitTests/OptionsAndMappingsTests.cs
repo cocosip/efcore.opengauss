@@ -265,6 +265,23 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("\"app\".\"History\"", history.GetCreateScript(), StringComparison.Ordinal);
         }
 
+        [Fact]
+        public void Has_tables_query_is_scoped_to_tables_in_current_schemas()
+        {
+            Assert.Contains(
+                "n.nspname = ANY(current_schemas(false))",
+                OpenGauss.EntityFrameworkCore.Storage.OpenGaussDatabaseCreator.HasTablesSql,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                "c.relkind IN ('r', 'p')",
+                OpenGauss.EntityFrameworkCore.Storage.OpenGaussDatabaseCreator.HasTablesSql,
+                StringComparison.Ordinal);
+            Assert.DoesNotContain(
+                "'pg_catalog'",
+                OpenGauss.EntityFrameworkCore.Storage.OpenGaussDatabaseCreator.HasTablesSql,
+                StringComparison.Ordinal);
+        }
+
         private static string OpenGaussValueGenerationStrategyConventionSerial()
             => OpenGauss.EntityFrameworkCore.Metadata.Conventions.OpenGaussValueGenerationStrategyConvention.SerialStrategy;
 

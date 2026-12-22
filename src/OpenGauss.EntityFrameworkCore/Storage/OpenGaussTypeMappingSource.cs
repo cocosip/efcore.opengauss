@@ -5,11 +5,14 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using OpenGaussConnector;
 
 namespace OpenGauss.EntityFrameworkCore.Storage
 {
     internal sealed class OpenGaussTypeMappingSource : RelationalTypeMappingSource
     {
+        private readonly OpenGaussCompatibilityMode _compatibilityMode;
+
         private static readonly Regex TimestampPattern = new(
             @"^timestamp(?:\s*\(\s*(?<precision>\d+)\s*\))?(?:\s+(?<zone>with|without)\s+time\s+zone)?$",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -36,9 +39,11 @@ namespace OpenGauss.EntityFrameworkCore.Storage
 
         public OpenGaussTypeMappingSource(
             TypeMappingSourceDependencies dependencies,
-            RelationalTypeMappingSourceDependencies relationalDependencies)
+            RelationalTypeMappingSourceDependencies relationalDependencies,
+            OpenGaussCompatibilityMode compatibilityMode)
             : base(dependencies, relationalDependencies)
         {
+            _compatibilityMode = compatibilityMode;
         }
 
         public override CoreTypeMapping? FindMapping(IProperty property)
@@ -334,6 +339,13 @@ namespace OpenGauss.EntityFrameworkCore.Storage
 
             if (clrType == typeof(DateOnly))
             {
+                if (_compatibilityMode == OpenGaussCompatibilityMode.A)
+                {
+                    return storeBase is null or "date" or "timestamp without time zone"
+                        ? CreateDateAsTimestamp()
+                        : null;
+                }
+
                 return storeBase is null or "date" ? CreateDate() : null;
             }
 
@@ -522,7 +534,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             return null;
         }
 
-        private static OpenGaussScalarTypeMapping? CreateUnsignedLongMapping(int? precision, int? scale)
+        private OpenGaussScalarTypeMapping? CreateUnsignedLongMapping(int? precision, int? scale)
         {
             if (precision is not null && precision != 20 || scale is not null && scale != 0)
             {
@@ -534,8 +546,16 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             return (OpenGaussScalarTypeMapping)providerMapping.WithComposedConverter(converter);
         }
 
-        private static OpenGaussScalarTypeMapping CreateDecimal(int? precision, int? scale)
+        private OpenGaussScalarTypeMapping CreateDecimal(int? precision, int? scale)
         {
+            if (_compatibilityMode == OpenGaussCompatibilityMode.B
+                && precision is null
+                && scale is null)
+            {
+                precision = 38;
+                scale = 18;
+            }
+
             if (precision is null && scale is not null)
             {
                 throw new ArgumentException("Numeric scale requires a precision.");
@@ -676,6 +696,15 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 JsonDateOnlyReaderWriter.Instance,
                 "date",
                 DbType.Date);
+
+        private OpenGaussScalarTypeMapping CreateDateAsTimestamp()
+        {
+            var timestamp = CreateTimestamp(precision: null);
+            var converter = new ValueConverter<DateOnly, DateTime>(
+                date => date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
+                dateTime => DateOnly.FromDateTime(dateTime));
+            return (OpenGaussScalarTypeMapping)timestamp.WithComposedConverter(converter);
+        }
 
         private static OpenGaussScalarTypeMapping CreateTime(int? precision)
         {

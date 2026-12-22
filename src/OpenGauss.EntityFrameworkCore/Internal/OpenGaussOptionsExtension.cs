@@ -90,14 +90,19 @@ namespace OpenGauss.EntityFrameworkCore.Internal
                 .TryAdd<LoggingDefinitions, OpenGaussLoggingDefinitions>()
                 .TryAdd<IDatabaseProvider, DatabaseProvider<OpenGaussOptionsExtension>>()
                 .TryAdd<IProviderConventionSetBuilder, OpenGaussConventionSetBuilder>()
-                .TryAdd<IRelationalTypeMappingSource, OpenGaussTypeMappingSource>()
+                .TryAdd<IRelationalTypeMappingSource>(serviceProvider => new OpenGaussTypeMappingSource(
+                    serviceProvider.GetRequiredService<TypeMappingSourceDependencies>(),
+                    serviceProvider.GetRequiredService<RelationalTypeMappingSourceDependencies>(),
+                    CompatibilityMode))
                 .TryAdd<IRelationalAnnotationProvider, OpenGaussAnnotationProvider>()
                 .TryAdd<ISqlGenerationHelper>(serviceProvider => new OpenGaussSqlGenerationHelper(
                     serviceProvider.GetRequiredService<RelationalSqlGenerationHelperDependencies>(),
                     CompatibilityMode))
                 .TryAdd<IUpdateSqlGenerator, OpenGaussUpdateSqlGenerator>()
                 .TryAdd<IModificationCommandBatchFactory, OpenGaussModificationCommandBatchFactory>()
-                .TryAdd<IQuerySqlGeneratorFactory, OpenGaussQuerySqlGeneratorFactory>()
+                .TryAdd<IQuerySqlGeneratorFactory>(serviceProvider => new OpenGaussQuerySqlGeneratorFactory(
+                    serviceProvider.GetRequiredService<QuerySqlGeneratorDependencies>(),
+                    CompatibilityMode))
                 .TryAdd<IQueryableMethodTranslatingExpressionVisitorFactory, OpenGaussQueryableMethodTranslatingExpressionVisitorFactory>()
                 .TryAdd<IRelationalSqlTranslatingExpressionVisitorFactory, OpenGaussSqlTranslatingExpressionVisitorFactory>()
                 .TryAdd<IMethodCallTranslatorProvider, OpenGaussMethodCallTranslatorProvider>()
