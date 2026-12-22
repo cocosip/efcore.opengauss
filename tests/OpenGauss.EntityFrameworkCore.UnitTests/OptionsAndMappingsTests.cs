@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using OpenGauss.EntityFrameworkCore.Design;
@@ -234,6 +235,34 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var builder = new System.Text.StringBuilder("prefix:");
             helper.DelimitIdentifier(builder, embedded);
             Assert.Equal($"prefix:{quote}a{quote}{quote}b{quote}", builder.ToString());
+        }
+
+        [Fact]
+        public void Command_timeout_history_table_and_query_options_propagate()
+        {
+            var connectionString = TestContext.ConnectionString(OpenGaussCompatibilityMode.PG);
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(connectionString, builder => builder
+                    .CommandTimeout(17)
+                    .MigrationsHistoryTable("History", "app")
+                    .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)
+                    .UseRelationalNulls())
+                .Options;
+            using var context = new DbContext(options);
+
+            var contextOptions = context.GetService<IDbContextOptions>();
+            var extension = contextOptions.FindExtension<OpenGaussOptionsExtension>()!;
+            Assert.Equal(connectionString, extension.ConnectionString);
+            var relational = contextOptions.Extensions
+                .OfType<RelationalOptionsExtension>()
+                .Single();
+            Assert.Equal(17, relational.CommandTimeout);
+            Assert.Equal(QuerySplittingBehavior.SplitQuery, relational.QuerySplittingBehavior);
+            Assert.True(relational.UseRelationalNulls);
+            Assert.Equal(17, context.GetService<IRelationalConnection>().CommandTimeout);
+
+            var history = context.GetService<IHistoryRepository>();
+            Assert.Contains("\"app\".\"History\"", history.GetCreateScript(), StringComparison.Ordinal);
         }
 
         private static string OpenGaussValueGenerationStrategyConventionSerial()
