@@ -53,7 +53,10 @@ design and progress documents.
 `EnableRetryOnFailure`, `MigrationsAssembly`, `MigrationsHistoryTable`,
 `UseQuerySplittingBehavior` and `UseRelationalNulls`. Retry is opt-in and filters
 SQLSTATEs through five-character uppercase alphanumeric validation; cancellation and
-non-transient errors are not retried. Modification batches contain one command.
+non-transient errors are not retried. Modification batches contain one command. Split
+queries buffer earlier result sets because the Connector permits one active command per
+connection; typed null constants in projections and unions are emitted as
+`CAST(NULL AS <store type>)`.
 
 The provider supports relational model building, mode-aware SQL generation, scalar
 type mappings (boolean, signed/unsigned integers including `ulong` as `numeric(20,0)`,
@@ -71,25 +74,28 @@ value generation and stored-procedure mapping are not claimed.
 
 ## Verification status
 
-Offline validation passes 803 tests with 0 failures and 2 documented specification skips
-(unit 173, functional 17, official Relational model-builder families 613 passed / 2 skipped).
-The packed provider and an isolated `PackageConsumer` also pass offline.
+Offline validation passes 816 tests with 0 failures and 2 documented specification skips
+(unit 186, functional 17, official Relational model-builder families 613 passed / 2 skipped).
+The packed provider and an isolated `PackageConsumer` also pass offline. The opt-in official
+query/store-backed specification families report 383 passed, 16 documented skips and 0 failed
+in each of PG/A/B/C/D.
 
 | Mode | Live provider scenario (openGauss 7.0.0 LTS, Windows, .NET 10.0.14, EF Core 10.0.0, Connector 0.2.0) |
 | --- | --- |
-| PG | Passed: 161 assertions, 0 failed, 0 skipped (includes dedicated permission-denied `EnsureCreated` 42501 and throwaway `EnsureDeleted` drop/idempotency fixtures) |
-| A | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
-| B | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
-| C | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
-| D | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+| PG | Passed: 151 assertions, 0 failed, 2 skipped (optional permission/delete fixtures skipped in final run; previously passed with 161/0/0) |
+| A | Passed: 151 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+| B | Passed: 151 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+| C | Passed: 151 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+| D | Passed: 151 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
 
 The live scenario covers CRUD, scalar/array/temporal values, translated queries, set-based
 DML, graph saves and rollback, unique/check constraint errors, savepoints, `UseTransaction`,
 local `TransactionScope`, READ COMMITTED isolation, cancellation, migrations/history
 rollback, catalog reverse engineering, seeding hooks, diagnostics/interceptors and database
-creator checks. Packed `PackageConsumer` and isolated `dotnet ef` CLI runs also passed in
-PG/A/B/C/D. Linux CI, other EF major branches, official query/store-backed specification
-families, live retry reproduction and release gates remain pending; see the repository
+creator checks and a live retry scenario (`attempts=2 retried=1`). Packed `PackageConsumer`
+and isolated `dotnet ef` CLI runs also passed in PG/A/B/C/D. The CI/CD workflow is written
+and locally syntax/pack validated; Linux CI, remote GitHub Actions, other EF major branches
+and release gates remain pending; Connector issue CONN-ISSUE-09 remains open. See the repository
 progress document for commands, artifacts and environment records.
 
 `EnsureDeleted` follows EF's standard semantics and may drop the target database;

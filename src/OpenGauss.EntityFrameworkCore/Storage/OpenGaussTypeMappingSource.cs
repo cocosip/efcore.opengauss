@@ -432,7 +432,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 "boolean",
                 DbType.Boolean);
 
-        private static OpenGaussScalarTypeMapping? CreateInteger(Type modelClrType, string storeBase)
+        private static RelationalTypeMapping? CreateInteger(Type modelClrType, string storeBase)
         {
             var (providerClrType, dbType, kind, readerWriter) = storeBase switch
             {
@@ -441,12 +441,14 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 _ => (typeof(long), DbType.Int64, OpenGaussScalarKind.BigInt, JsonInt64ReaderWriter.Instance)
             };
 
-            var mapping = OpenGaussScalarTypeMapping.Create(
-                kind,
-                providerClrType,
-                readerWriter,
-                storeBase,
-                dbType);
+            RelationalTypeMapping mapping = providerClrType == typeof(int)
+                ? new OpenGaussIntTypeMapping(storeBase)
+                : OpenGaussScalarTypeMapping.Create(
+                    kind,
+                    providerClrType,
+                    readerWriter,
+                    storeBase,
+                    dbType);
 
             if (modelClrType == providerClrType)
             {
@@ -459,7 +461,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 return null;
             }
 
-            return (OpenGaussScalarTypeMapping)mapping.WithComposedConverter(converter);
+            return (RelationalTypeMapping)mapping.WithComposedConverter(converter);
         }
 
         private static ValueConverter? CreateIntegerConverter(Type modelType, Type providerType)
@@ -716,16 +718,17 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 precision: precision);
         }
 
-        private static OpenGaussScalarTypeMapping CreateInterval(int? precision)
+        private OpenGaussScalarTypeMapping CreateInterval(int? precision)
         {
             ValidateTemporalPrecision(precision);
+            var isBMode = _compatibilityMode == OpenGaussCompatibilityMode.B;
             return OpenGaussScalarTypeMapping.Create(
                 OpenGaussScalarKind.Interval,
                 typeof(TimeSpan),
                 JsonTimeSpanReaderWriter.Instance,
-                precision is null ? "interval" : $"interval({precision})",
+                isBMode || precision is null ? "interval" : $"interval({precision})",
                 dbType: null,
-                precision: precision);
+                precision: isBMode ? null : precision);
         }
 
         private static OpenGaussScalarTypeMapping CreateTimeSpanTime(int? precision)

@@ -1,7 +1,9 @@
+using System;
 using System.Collections;
 using System.Data.Common;
 using OpenGaussConnector;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace OpenGauss.EntityFrameworkCore.Storage
 {
@@ -13,9 +15,17 @@ namespace OpenGauss.EntityFrameworkCore.Storage
         public OpenGaussPrimitiveCollectionTypeMapping(
             Type collectionType,
             RelationalTypeMapping elementMapping)
-            : base(new RelationalTypeMappingParameters(
+            : base(CreateParameters(collectionType, elementMapping))
+        {
+        }
+
+        private static RelationalTypeMappingParameters CreateParameters(
+            Type collectionType,
+            RelationalTypeMapping elementMapping)
+            => new(
                 new CoreTypeMappingParameters(
                     collectionType,
+                    converter: CreateCollectionConverter(collectionType, elementMapping),
                     elementMapping: elementMapping,
                     jsonValueReaderWriter: elementMapping.JsonValueReaderWriter),
                 elementMapping.StoreType + "[]",
@@ -23,8 +33,22 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 unicode: elementMapping.IsUnicode,
                 size: elementMapping.Size,
                 precision: elementMapping.Precision,
-                scale: elementMapping.Scale))
+                scale: elementMapping.Scale);
+
+        private static ValueConverter? CreateCollectionConverter(
+            Type collectionType,
+            RelationalTypeMapping elementMapping)
         {
+            if (elementMapping.Converter is not { } elementConverter
+                || !collectionType.IsArray
+                || collectionType.GetArrayRank() != 1)
+            {
+                return null;
+            }
+
+            var converterType = typeof(OpenGaussArrayConverter<,>)
+                .MakeGenericType(collectionType.GetElementType()!, elementConverter.ProviderClrType);
+            return (ValueConverter)Activator.CreateInstance(converterType, elementConverter)!;
         }
 
         protected override RelationalTypeMapping Clone(RelationalTypeMappingParameters parameters)
@@ -42,6 +66,38 @@ namespace OpenGauss.EntityFrameworkCore.Storage
 
             base.ConfigureParameter(parameter);
             openGaussParameter.DataTypeName = StoreType;
+        }
+
+        private sealed class OpenGaussArrayConverter<TModel, TProvider> : ValueConverter<TModel[], TProvider[]>
+        {
+            public OpenGaussArrayConverter(ValueConverter elementConverter)
+                : base(
+                    values => ToProvider(values, elementConverter),
+                    values => FromProvider(values, elementConverter))
+            {
+            }
+
+            private static TProvider[] ToProvider(TModel[] values, ValueConverter converter)
+            {
+                var result = new TProvider[values.Length];
+                for (var index = 0; index < values.Length; index++)
+                {
+                    result[index] = (TProvider)converter.ConvertToProvider(values[index])!;
+                }
+
+                return result;
+            }
+
+            private static TModel[] FromProvider(TProvider[] values, ValueConverter converter)
+            {
+                var result = new TModel[values.Length];
+                for (var index = 0; index < values.Length; index++)
+                {
+                    result[index] = (TModel)converter.ConvertFromProvider(values[index])!;
+                }
+
+                return result;
+            }
         }
     }
 }

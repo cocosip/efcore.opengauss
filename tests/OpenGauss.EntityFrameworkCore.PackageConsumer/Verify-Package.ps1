@@ -2,6 +2,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $PackagePath,
     [string] $Configuration = 'Release',
+    [string] $ExpectedVersion = '10.0.0',
+    [string] $ExpectedSourceRevision = '',
     [switch] $RunConsumer
 )
 
@@ -9,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $packagePath = (Resolve-Path $PackagePath).Path
 $packageName = 'Sharp.OpenGauss.EntityFrameworkCore'
-$version = '10.0.0'
+$version = $ExpectedVersion
 
 if ([System.IO.Path]::GetFileName($packagePath) -ne "$packageName.$version.nupkg") {
     throw "Unexpected package file name: $(Split-Path $packagePath -Leaf)"
@@ -49,6 +51,9 @@ try {
     $metadata = $nuspec.package.metadata
     if ($metadata.id -ne $packageName) { throw "Unexpected package id: $($metadata.id)" }
     if ($metadata.version -ne $version) { throw "Unexpected package version: $($metadata.version)" }
+    if ($ExpectedSourceRevision -and $metadata.repository.commit -ne $ExpectedSourceRevision) {
+        throw "Package source revision '$($metadata.repository.commit)' does not match expected '$ExpectedSourceRevision'."
+    }
 
     $dependencies = @{}
     foreach ($group in $nuspec.package.metadata.dependencies.group) {
@@ -107,11 +112,11 @@ if ($RunConsumer) {
     Set-Content -Path (Join-Path $app 'NuGet.config') -Value $nugetConfig -Encoding utf8
     Push-Location $app
     try {
-        & dotnet restore PackageConsumer.csproj --configfile NuGet.config --force --no-cache
+        & dotnet restore PackageConsumer.csproj --configfile NuGet.config --force --no-cache "-p:OpenGaussProviderVersion=$version"
         if ($LASTEXITCODE -ne 0) { throw "Isolated consumer restore failed with exit code $LASTEXITCODE." }
         $assets = Get-Content (Join-Path $app 'obj/project.assets.json') -Raw | ConvertFrom-Json
         $libraries = @($assets.libraries.PSObject.Properties.Name)
-        if (-not ($libraries -match '^Sharp\.OpenGauss\.EntityFrameworkCore/10\.0\.0')) {
+        if (-not ($libraries -match ('^Sharp\.OpenGauss\.EntityFrameworkCore/' + [regex]::Escape($version)))) {
             throw 'Isolated consumer did not resolve the packed provider from the feed.'
         }
         if ($libraries -match 'OpenGauss\.EntityFrameworkCore\.UnitTests|OceanBase') {
@@ -122,7 +127,7 @@ if ($RunConsumer) {
         try {
             foreach ($mode in @('PG', 'A', 'B', 'C', 'D')) {
                 $env:OPENGAUSS_TEST_COMPAT_MODE = $mode
-                $output = @(& dotnet run --project PackageConsumer.csproj -c $Configuration --no-restore)
+                $output = @(& dotnet run --project PackageConsumer.csproj -c $Configuration --no-restore "-p:OpenGaussProviderVersion=$version")
                 if ($LASTEXITCODE -ne 0) {
                     throw "Isolated consumer run failed for mode $mode with exit code $LASTEXITCODE."
                 }

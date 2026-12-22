@@ -107,6 +107,7 @@ namespace OpenGauss.EntityFrameworkCore.Internal
                 .TryAdd<IRelationalSqlTranslatingExpressionVisitorFactory, OpenGaussSqlTranslatingExpressionVisitorFactory>()
                 .TryAdd<IMethodCallTranslatorProvider, OpenGaussMethodCallTranslatorProvider>()
                 .TryAdd<IMemberTranslatorProvider, OpenGaussMemberTranslatorProvider>()
+                .TryAdd<IQueryCompilationContextFactory, OpenGaussQueryCompilationContextFactory>()
                 .TryAdd<IRelationalConnection, OpenGaussRelationalConnection>()
                 .TryAdd<IRelationalTransactionFactory, RelationalTransactionFactory>()
                 .TryAdd<IRelationalDatabaseCreator, OpenGaussDatabaseCreator>()

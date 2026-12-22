@@ -16,6 +16,19 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 
         [Theory]
         [MemberData(nameof(Modes))]
+        public void Nested_bitwise_not_and_negation_are_parenthesized(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+
+            var sql = context.Posts
+                .Select(p => ~(-(-(p.Id + 2))))
+                .ToQueryString();
+
+            Assert.Contains("~(-(-(", sql, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
         public void Joins_subqueries_and_set_operations_translate_with_mode_quotes(OpenGaussCompatibilityMode mode)
         {
             using var context = new TestContext(mode, viaCallback: true);

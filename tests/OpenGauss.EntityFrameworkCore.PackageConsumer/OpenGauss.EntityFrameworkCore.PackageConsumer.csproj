@@ -6,9 +6,10 @@
     <RootNamespace>OpenGauss.EntityFrameworkCore.PackageConsumer</RootNamespace>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <NoWarn>$(NoWarn);NU1603</NoWarn>
+    <OpenGaussProviderVersion Condition="'$(OpenGaussProviderVersion)' == ''">10.0.0</OpenGaussProviderVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Sharp.OpenGauss.EntityFrameworkCore" Version="10.0.0" />
+    <PackageReference Include="Sharp.OpenGauss.EntityFrameworkCore" Version="$(OpenGaussProviderVersion)" />
     <PackageReference Include="OpenGaussConnector" Version="[0.2.0]" />
   </ItemGroup>
 </Project>

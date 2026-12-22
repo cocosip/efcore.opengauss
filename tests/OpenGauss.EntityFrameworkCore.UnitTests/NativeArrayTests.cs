@@ -7,6 +7,12 @@ using OpenGaussConnector;
 
 namespace OpenGauss.EntityFrameworkCore.UnitTests
 {
+    public enum ArrayColor
+    {
+        Red,
+        Green
+    }
+
     public sealed class ArrayEntity
     {
         public int Id { get; set; }
@@ -15,6 +21,8 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         public Guid[] Keys { get; set; } = [];
         public string[] Labels { get; set; } = [];
         public int?[] NullableValues { get; set; } = [];
+        public ArrayColor[] Colors { get; set; } = [];
+        public DateOnly[] Dates { get; set; } = [];
     }
 
     public sealed class ArrayContext : DbContext
@@ -71,6 +79,26 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var nullableValues = entity.FindProperty(nameof(ArrayEntity.NullableValues))!;
             Assert.True(nullableValues.IsPrimitiveCollection);
             Assert.Equal("integer[]", nullableValues.GetRelationalTypeMapping().StoreType);
+            var colors = entity.FindProperty(nameof(ArrayEntity.Colors))!;
+            var colorsMapping = colors.GetRelationalTypeMapping();
+            Assert.Equal("integer[]", colorsMapping.StoreType);
+            Assert.Equal(typeof(ArrayColor[]), colorsMapping.ClrType);
+            Assert.NotNull(colorsMapping.Converter);
+            Assert.Equal(typeof(int[]), colorsMapping.Converter!.ProviderClrType);
+            var dates = entity.FindProperty(nameof(ArrayEntity.Dates))!;
+            var datesMapping = dates.GetRelationalTypeMapping();
+            Assert.Equal(typeof(DateOnly[]), datesMapping.ClrType);
+            if (mode == OpenGaussCompatibilityMode.A)
+            {
+                Assert.NotNull(datesMapping.Converter);
+                Assert.Equal(typeof(DateTime[]), datesMapping.Converter!.ProviderClrType);
+                Assert.Equal("timestamp without time zone[]", datesMapping.StoreType);
+            }
+            else
+            {
+                Assert.Null(datesMapping.Converter);
+                Assert.Equal("date[]", datesMapping.StoreType);
+            }
 
             var script = context.Database.GenerateCreateScript();
             var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
@@ -79,6 +107,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains($"{quote}Keys{quote} uuid[] NOT NULL", script, StringComparison.Ordinal);
             Assert.Contains($"{quote}Labels{quote} character varying(20)[] NOT NULL", script, StringComparison.Ordinal);
             Assert.Contains($"{quote}NullableValues{quote} integer[] NOT NULL", script, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Colors{quote} integer[] NOT NULL", script, StringComparison.Ordinal);
 
             var labelsMapping = entity.FindProperty(nameof(ArrayEntity.Labels))!.GetRelationalTypeMapping();
             using var command = new OpenGaussCommand();

@@ -36,6 +36,43 @@ namespace OpenGauss.EntityFrameworkCore.Query
             return base.VisitSqlBinary(binaryExpression);
         }
 
+        protected override Expression VisitSqlConstant(SqlConstantExpression constantExpression)
+        {
+            if (constantExpression.Value is null && constantExpression.TypeMapping is { } mapping)
+            {
+                Sql.Append("CAST(NULL AS ").Append(mapping.StoreType).Append(")");
+                return constantExpression;
+            }
+
+            return base.VisitSqlConstant(constantExpression);
+        }
+
+        protected override Expression VisitSqlUnary(SqlUnaryExpression sqlUnaryExpression)
+        {
+            if (sqlUnaryExpression.OperatorType is ExpressionType.Negate
+                    or ExpressionType.OnesComplement
+                    or ExpressionType.Not
+                && sqlUnaryExpression.Operand is SqlUnaryExpression
+                {
+                    OperatorType: ExpressionType.Negate
+                        or ExpressionType.OnesComplement
+                        or ExpressionType.Not
+                })
+            {
+                Sql.Append(sqlUnaryExpression.OperatorType switch
+                {
+                    ExpressionType.Negate => "-(",
+                    ExpressionType.Not when sqlUnaryExpression.Type == typeof(bool) => "NOT (",
+                    _ => "~("
+                });
+                Visit(sqlUnaryExpression.Operand);
+                Sql.Append(")");
+                return sqlUnaryExpression;
+            }
+
+            return base.VisitSqlUnary(sqlUnaryExpression);
+        }
+
         protected override string GetOperator(SqlBinaryExpression binaryExpression)
             => binaryExpression.OperatorType switch
             {

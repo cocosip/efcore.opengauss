@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.IO;
 using System.Linq;
 using System.Transactions;
 using System.Threading;
@@ -1100,6 +1101,26 @@ Require(
     "Graph scenario left the provider connection open.");
 Console.WriteLine($"LIVE_GRAPH_OK mode={mode} orphan=1 manyToMany=1 mixed=1 check=1");
 
+var retryInterceptor = new TransientFailureInterceptor();
+var retryOptions = new DbContextOptionsBuilder<LiveContext>()
+    .UseOpenGauss(
+        connectionString,
+        builder => builder
+            .CompatibilityMode(mode)
+            .EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromMilliseconds(10)))
+    .AddInterceptors(retryInterceptor)
+    .Options;
+await using (var retryContext = new LiveContext(retryOptions))
+{
+    var retryCount = await retryContext.Items.CountAsync();
+    Require(
+        retryInterceptor.Attempts == 2,
+        "Retrying execution strategy did not retry a transient failure exactly once.");
+    Require(retryCount >= 0, "Retried live query returned an invalid count.");
+    Console.WriteLine(
+        $"LIVE_RETRY_OK mode={mode} attempts={retryInterceptor.Attempts} retried=1");
+}
+
 var permissionConnectionString = Environment.GetEnvironmentVariable("OPENGAUSS_TEST_PERMISSION_CONNECTION_STRING");
 if (string.IsNullOrWhiteSpace(permissionConnectionString))
 {
@@ -1358,6 +1379,30 @@ public sealed class LiveCommandInterceptor : DbCommandInterceptor
         CancellationToken cancellationToken = default)
     {
         NonQueryAsyncCalls++;
+        return ValueTask.FromResult(result);
+    }
+}
+
+public sealed class TransientFailureInterceptor : DbCommandInterceptor
+{
+    private int _remainingFailures = 1;
+
+    public int Attempts { get; private set; }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        Attempts++;
+        if (Interlocked.Exchange(ref _remainingFailures, 0) == 1)
+        {
+            throw new OpenGaussException(
+                "Simulated transient openGauss failure for live retry coverage.",
+                new IOException("Simulated transient network failure."));
+        }
+
         return ValueTask.FromResult(result);
     }
 }

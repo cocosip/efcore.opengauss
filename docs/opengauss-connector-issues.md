@@ -24,6 +24,9 @@ After re-checking the connector source and running live probes/tests on openGaus
 - **CONN-ISSUE-08 was not a connector blocker.** Public array parameters and
   `DataTypeName = "integer[]"` were already supported and live-tested. Native array
   support in EF Core is a provider-side deferred feature, not a connector defect.
+- **CONN-ISSUE-09 is a new live defect in 0.2.0.** Multi-table nested-loop/cross-join
+  queries in PG mode can return corrupted integer and long result columns; see the
+  reproduction below. It is a Connector defect, not a provider SQL defect.
 
 The EF Core provider can continue implementing and testing these areas now:
 
@@ -59,6 +62,7 @@ The EF Core provider can continue implementing and testing these areas now:
 | CONN-ISSUE-06 | `server_version` 9.2.4 hides features; identity metadata incomplete | Partly confirmed. `server_version` remains 9.2.4 and identity was missing from `GetColumnSchema`/`GetSchemaTable`; product version/compatibility mode are public (`OpenGaussVersion`, `CompatibilityMode`, `LongServerVersion`) | Identity fixed in column schema: `IsIdentity` and `IsAutoIncrement` now report openGauss identity columns in PG/A/B; `GetSchema("Columns")` was already available. |
 | CONN-ISSUE-07 | B-mode savepoint quoting always uses double quotes | Confirmed live: `SAVEPOINT "a;b"` fails in B mode; PG/A are fine | Fixed: mode-aware quoting uses backticks in B and double quotes otherwise; live special-name savepoint tests pass in PG/A/B. openGauss 7.0.0 B mode itself rejects doubled-backtick identifiers, so names containing a backtick are rejected by the connector with a clear `NotSupportedException` instead of sending invalid SQL. |
 | CONN-ISSUE-08 | No DataTypeName array resolution; EF cannot send array through ADO contract | **Not correct as connector blocker.** `DataTypeName="integer[]"`, `OpenGaussDbType.Array | element` and CLR array inference were already supported and tested | No connector fix required. EF native arrays/`EF.Parameter(array)` remain a provider-side feature scope decision. |
+| CONN-ISSUE-09 | Integer/long result columns are corrupted for multi-table nested-loop/cross joins in PG mode | Confirmed live on openGauss 7.0.0 with `OpenGaussConnector` 0.2.0 using only public `OpenGaussConnection`/`OpenGaussCommand` APIs; casting the same columns to text returns the correct values | Open; connector/server boundary fix required. The provider's official query-spec run skips the four affected `OperatorsQueryTests` scenarios and does not work around Connector internals. |
 
 ## Key evidence and boundaries
 
@@ -142,8 +146,31 @@ public-but-unstable extension point, not as an unavailable API.
   query parameters (`integer[]`, `text[]`, `uuid[]`) with explicit `T[]`
   `DataTypeName`, generates array DDL, and translates `EF.Parameter(array)` and
   array-column `Contains` through `unnest(...)` in offline SQL tests across
-  PG/A/B/C/D. Live execution/write round trips remain pending; nested or
-  multi-dimensional arrays remain deferred.
+  PG/A/B/C/D. Live array round trips now pass in all five modes through the
+  feature probe and official query-spec families; nested or multi-dimensional
+  arrays remain deferred.
+
+### CONN-ISSUE-09: multi-table nested-loop/cross-join integer decoding
+
+Confirmed live on openGauss 7.0.0 (PG mode) with published `OpenGaussConnector` 0.2.0
+through only public connector APIs. With tables `t1(id integer, value text)` and
+`t2(id integer, value integer)` containing ids `1,2,3`, this query returns corrupted
+`Int32` values:
+
+```sql
+SELECT o.id AS id1, o0.id AS id2
+FROM t1 AS o CROSS JOIN t2 AS o0
+```
+
+The connector returns `Int32: 822083584` for id `1` (`0x31000000`),
+`Int32: 838860800` for id `2` (`0x32000000`) and `Int32: 855638016` for id `3`
+(`0x33000000`); the same values appear for `JOIN ... ON true` and for multi-table
+`FROM` lists. `SELECT o.id::text, o0.id::text ...` returns the correct `"1"`, `"2"`,
+`"3"`, and adding `WHERE o.id = o0.id` returns the correct integers, so the stored
+data and provider SQL are correct. The provider's official `OperatorsQueryTests`
+self-join/cross-join scenarios are therefore skipped with this reason; the provider
+does not bypass the Connector boundary. The Connector needs to fix result-column
+decoding for this plan shape.
 
 ## Provider-side follow-up matrix
 

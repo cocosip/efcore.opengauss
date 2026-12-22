@@ -41,6 +41,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal(100, varyingStringParameter.Size);
 
             var intMapping = source.FindMapping(typeof(int))!;
+            Assert.IsAssignableFrom<IntTypeMapping>(intMapping);
             var nullParameter = intMapping.CreateParameter(command, "@n", null, nullable: true);
             Assert.Equal(DbType.Int32, nullParameter.DbType);
             Assert.Equal(DBNull.Value, nullParameter.Value);
@@ -153,6 +154,22 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal("interval(2)", interval.StoreType);
             Assert.Equal("interval(2)", intervalParameter.DataTypeName);
             Assert.Equal(2, intervalParameter.Precision);
+        }
+
+        [Fact]
+        public void B_mode_interval_precision_uses_supported_syntax()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.B);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var interval = source.FindMapping("interval(2)")!;
+            var parameter = Assert.IsType<OpenGaussParameter>(
+                interval.CreateParameter(command, "@i", TimeSpan.FromSeconds(2)));
+
+            Assert.Equal("interval", interval.StoreType);
+            Assert.Equal("interval", parameter.DataTypeName);
+            Assert.Null(interval.Precision);
         }
 
         [Theory]

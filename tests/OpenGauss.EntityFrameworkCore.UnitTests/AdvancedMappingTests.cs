@@ -106,6 +106,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 
         public DbSet<Car> Cars => Set<Car>();
         public DbSet<Truck> Trucks => Set<Truck>();
+        public DbSet<Vehicle> Vehicles => Set<Vehicle>();
 
         private static DbContextOptions<TpcContext> CreateOptions(OpenGaussCompatibilityMode mode)
             => new DbContextOptionsBuilder<TpcContext>()
@@ -180,6 +181,16 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var sql = context.Cars.Where(car => car.Doors > 2).ToQueryString();
             Assert.Contains($"{quote}Cars{quote}", sql, StringComparison.Ordinal);
             Assert.DoesNotContain($"{quote}Vehicle{quote}", sql, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Tpc_union_casts_untyped_nulls_to_property_store_types(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TpcContext(mode);
+            var sql = context.Set<Vehicle>().OrderBy(vehicle => vehicle.Id).ToQueryString();
+
+            Assert.Contains("CAST(NULL AS integer)", sql, StringComparison.Ordinal);
         }
     }
 }
