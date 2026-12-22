@@ -33,21 +33,38 @@ namespace OpenGauss.EntityFrameworkCore.Query
             IProperty? property,
             string tableAlias)
         {
-            if (property is not null
-                || sqlExpression is not SqlParameterExpression parameter
-                || RelationalDependencies.TypeMappingSource.FindMapping(
-                    parameter.Type,
-                    RelationalDependencies.Model) is not OpenGaussPrimitiveCollectionTypeMapping collectionMapping
-                || collectionMapping.ElementTypeMapping is not RelationalTypeMapping elementMapping)
+            OpenGaussPrimitiveCollectionTypeMapping? collectionMapping;
+            if (property is null)
+            {
+                if (sqlExpression is not SqlParameterExpression parameter
+                    || RelationalDependencies.TypeMappingSource.FindMapping(
+                        parameter.Type,
+                        RelationalDependencies.Model) is not OpenGaussPrimitiveCollectionTypeMapping resolved)
+                {
+                    return null;
+                }
+
+                collectionMapping = resolved;
+                sqlExpression = (SqlParameterExpression)parameter.ApplyTypeMapping(collectionMapping);
+            }
+            else if (sqlExpression.TypeMapping is OpenGaussPrimitiveCollectionTypeMapping resolved)
+            {
+                collectionMapping = resolved;
+            }
+            else
             {
                 return null;
             }
 
-            parameter = (SqlParameterExpression)parameter.ApplyTypeMapping(collectionMapping);
+            if (collectionMapping.ElementTypeMapping is not RelationalTypeMapping elementMapping)
+            {
+                return null;
+            }
+
             var elementType = collectionMapping.ClrType.IsArray
                 ? collectionMapping.ClrType.GetElementType()!
                 : collectionMapping.ClrType.GetGenericArguments()[0];
-            var table = new TableValuedFunctionExpression(tableAlias, "unnest", [parameter]);
+            var table = new TableValuedFunctionExpression(tableAlias, "unnest", [sqlExpression]);
             var valueColumn = new ColumnExpression(
                 "unnest",
                 tableAlias,

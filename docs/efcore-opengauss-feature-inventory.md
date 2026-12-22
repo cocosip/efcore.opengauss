@@ -94,7 +94,7 @@
 | --- | --- |
 | M-Compatibility or other compatibility modes outside Connector's `PG/A/B/C/D` enum | Not exposed by the pinned Connector public mode enum; add only with a Connector surface and per-mode SQL/type/DDL evidence |
 | openGauss 6.0.6, oGRAC, primary/standby/HA, distributed transactions | No verified environment or separate protocol design |
-| Native arrays, ranges/multiranges, enum/composite/domain types, JSON/JSONB object and path mapping, PostGIS, NodaTime | Provider-side mapping is deferred; connector working-tree review confirms public array parameters are available, while extension/server-profile coverage and provider live evidence remain pending |
+| Nested/multi-dimensional arrays, ranges/multiranges, enum/composite/domain types, JSON/JSONB object and path mapping, PostGIS, NodaTime | Simple primitive one-dimensional arrays are now mapped offline as columns and query parameters (`integer[]`, `text[]`, `uuid[]`, `unnest(...)`); live acceptance and extension/server-profile coverage remain pending |
 | `COPY`/binary bulk import, `DbDataSource` overloads, multiplexing with EF | Outside the EF provider or incompatible with the first-release exclusive-connection transaction contract |
 | Precompiled queries, Native AOT, trimming claims | Experimental / unverified in the connector and provider; no first-release support claim |
 | Multi-row batched INSERT rewrites, stored-procedure/function mapping and scaffolding, custom `DbFunctions`, `EF.Functions.Collate` and non-default database collations | Correctness-first scope; each needs a separate contract and tests |

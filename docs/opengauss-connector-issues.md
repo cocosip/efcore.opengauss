@@ -138,12 +138,12 @@ public-but-unstable extension point, not as an unavailable API.
   `DataTypeName = "integer[]"`/`"varchar(10)[]"` are public and live-tested.
 - `System.Data.DbType` has no element-typed array value, so absence of a
   `DbType`-to-array mapping is inherent to ADO.NET, not a connector omission.
-- `OpenGaussTypeMappingSource` still rejects non-`byte[]` array properties
-  (native array columns remain deferred), while the provider now configures
-  query-only primitive collection mappings with an explicit `T[]` `DataTypeName`
-  and translates `EF.Parameter(array)` through `unnest(@array)` in offline SQL
-  tests across PG/A/B/C/D. The connector required no further change for that
-  query-parameter path; live execution and native array columns remain pending.
+- The provider now maps simple one-dimensional primitive array properties and
+  query parameters (`integer[]`, `text[]`, `uuid[]`) with explicit `T[]`
+  `DataTypeName`, generates array DDL, and translates `EF.Parameter(array)` and
+  array-column `Contains` through `unnest(...)` in offline SQL tests across
+  PG/A/B/C/D. Live execution/write round trips remain pending; nested or
+  multi-dimensional arrays remain deferred.
 
 ## Provider-side follow-up matrix
 
@@ -154,7 +154,7 @@ public-but-unstable extension point, not as an unavailable API.
 | B-mode types | Public enum and DataTypeName paths available | Add mappings only if B-mode extension types enter provider scope |
 | IDENTITY metadata | `GetColumnSchema`/`GetSchemaTable` now report identity/autoincrement | Optionally use connector metadata or keep catalog SQL; add reverse-engineering tests |
 | B-mode savepoints | Connector fixed | Add provider B-mode transaction/savepoint live test if savepoints are in scope |
-| Array / `EF.Parameter(array)` | Connector supports arrays; provider query translation now emits `unnest(@array)` with explicit `T[]` `DataTypeName` metadata | Keep native array columns deferred and add live result/error tests for the query-parameter path |
+| Array / `EF.Parameter(array)` | Connector supports arrays; provider maps simple primitive array columns/parameters and emits `unnest(...)` with explicit `T[]` `DataTypeName` metadata | Add live DDL/CRUD/query result/error tests; keep nested/multi-dimensional arrays deferred |
 | Custom handlers | Public but `Internal` namespace | Use existing extension factory with stability caveat, or wait for namespace/API stabilization |
 
 ## Verification performed

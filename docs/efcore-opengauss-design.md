@@ -32,7 +32,7 @@
 | --- | --- |
 | Per-mode assemblies, branches or packages | All modes are adapted together in the same provider per EF major. Mode is a configuration value resolved per connection; there is no separate mode-specific project, package or branch. A single context/query targets one resolved mode at a time. |
 | openGauss 6.0.6, oGRAC, primary/standby or HA, distributed transactions | Not claimed in the first release; each requires its own environment and acceptance matrix. |
-| Native arrays, ranges/multiranges, enum/composite/domain types, JSON/JSONB object and path mapping, PostGIS, NodaTime | Deferred. The first release maps scalar types and basic string/date functions only. |
+| Simple primitive arrays, ranges/multiranges, enum/composite/domain types, JSON/JSONB object and path mapping, PostGIS, NodaTime | Simple one-dimensional primitive array columns/parameters are mapped offline and await live acceptance; ranges/multiranges, nested/multi-dimensional arrays, PostgreSQL enum/composite/domain types, JSON/JSONB, PostGIS and NodaTime remain deferred. |
 | `COPY`/binary import-export, `DbDataSource` overloads, connection multiplexing | Outside the EF provider. Connection-level behavior belongs to the connector; the EF entry point does not wrap it. |
 | Precompiled queries, Native AOT, trimming claims | Deferred. Compiled models are P1 and require separate verification on each branch. |
 | Multi-row batched INSERT rewrites, stored-procedure mapping, custom `DbFunctions`, `EF.Functions.Collate` and non-default database collations | Deferred. Correctness and error localization come before batch optimizations, and the provider does not depend on the connector's `ReWriteBatchedInserts`. A non-default collation profile requires its own SQL and acceptance matrix. |
@@ -280,7 +280,7 @@ optionsBuilder.UseOpenGauss(existingOpenGaussConnection, options => { /* optiona
 | `DateOnly`, `TimeOnly` | `date`, `time without time zone` | Supported on .NET 8 and later |
 | `TimeSpan` | `interval` | Range and negative values follow verified connector behavior |
 | `enum` | Integer mapping by default | EF value conversions use the underlying integer mapping; native enum types are deferred |
-| `char`, arrays, ranges, JSON objects, spatial and custom types | Not claimed | Mapping/translation must fail clearly or remain explicitly unsupported; textual coercion is not used to fake support |
+| `char`, unsupported array element types, nested/multi-dimensional arrays, ranges, JSON objects, spatial and custom types | Not claimed | Mapping/translation must fail clearly or remain explicitly unsupported; textual coercion is not used to fake support. Simple one-dimensional primitive arrays are covered by provider mapping/DDL/UNNEST tests and remain pending live evidence |
 
 Additional rules:
 

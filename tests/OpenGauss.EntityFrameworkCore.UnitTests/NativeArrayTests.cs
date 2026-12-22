@@ -1,0 +1,79 @@
+using System;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using OpenGaussConnector;
+
+namespace OpenGauss.EntityFrameworkCore.UnitTests
+{
+    public sealed class ArrayEntity
+    {
+        public int Id { get; set; }
+        public int[] Values { get; set; } = [];
+        public string[] Names { get; set; } = [];
+        public Guid[] Keys { get; set; } = [];
+    }
+
+    public sealed class ArrayContext : DbContext
+    {
+        private readonly OpenGaussCompatibilityMode _mode;
+
+        public ArrayContext(OpenGaussCompatibilityMode mode)
+            => _mode = mode;
+
+        public DbSet<ArrayEntity> Entities => Set<ArrayEntity>();
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+            => optionsBuilder.UseOpenGauss(
+                TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto),
+                options => options.CompatibilityMode(_mode));
+    }
+
+    public sealed class NativeArrayTests
+    {
+        public static TheoryData<OpenGaussCompatibilityMode> Modes
+            => OptionsAndMappingsTests.Modes;
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Primitive_array_columns_map_and_generate_mode_aware_ddl(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new ArrayContext(mode);
+            var entity = context.Model.FindEntityType(typeof(ArrayEntity))!;
+            Assert.True(entity.FindProperty(nameof(ArrayEntity.Values))!.IsPrimitiveCollection);
+            Assert.Equal("integer[]", entity.FindProperty(nameof(ArrayEntity.Values))!.GetRelationalTypeMapping().StoreType);
+            Assert.Equal("text[]", entity.FindProperty(nameof(ArrayEntity.Names))!.GetRelationalTypeMapping().StoreType);
+            Assert.Equal("uuid[]", entity.FindProperty(nameof(ArrayEntity.Keys))!.GetRelationalTypeMapping().StoreType);
+
+            var script = context.Database.GenerateCreateScript();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            Assert.Contains($"{quote}Values{quote} integer[] NOT NULL", script, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Names{quote} text[] NOT NULL", script, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Keys{quote} uuid[] NOT NULL", script, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Primitive_array_queries_use_unnest_and_preserve_array_projection(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new ArrayContext(mode);
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            var value = 2;
+            var name = "a";
+
+            var containsSql = context.Entities
+                .Where(e => e.Values.Contains(value) && e.Names.Contains(name))
+                .ToQueryString();
+            Assert.Contains("FROM unnest(", containsSql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains($"{quote}Values{quote}", containsSql, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Names{quote}", containsSql, StringComparison.Ordinal);
+            Assert.Contains("@", containsSql, StringComparison.Ordinal);
+            Assert.DoesNotContain("$1", containsSql, StringComparison.Ordinal);
+
+            var projectionSql = context.Entities
+                .Select(e => new { e.Values, e.Names })
+                .ToQueryString();
+            Assert.Contains($"{quote}Values{quote}", projectionSql, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Names{quote}", projectionSql, StringComparison.Ordinal);
+        }
+    }
+}

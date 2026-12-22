@@ -45,11 +45,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
         {
             ArgumentNullException.ThrowIfNull(property);
             var clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-            if (clrType == typeof(char)
-                || clrType.IsArray && clrType != typeof(byte[])
-                || clrType != typeof(string)
-                    && clrType != typeof(byte[])
-                    && typeof(System.Collections.IEnumerable).IsAssignableFrom(clrType))
+            if (clrType == typeof(char))
             {
                 return null;
             }

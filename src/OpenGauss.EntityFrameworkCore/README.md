@@ -55,8 +55,10 @@ mathematical/temporal translations, migrations and design-time services/reverse
 engineering. Migrations history is unqualified unless a schema is configured; the EF9/10
 migration lock is transaction-scoped `LOCK TABLE ... IN EXCLUSIVE MODE`.
 
-Unsupported native arrays, JSON/JSONB, ranges, spatial types and other extension or
-unmapped types are rejected clearly rather than silently falling back. Live database,
+Simple one-dimensional primitive array columns and query parameters are mapped using
+openGauss array store types; nested/multi-dimensional arrays, JSON/JSONB, ranges,
+spatial types and other extension or unmapped types are rejected clearly rather than
+silently falling back. Live database,
 concurrency, cancellation and per-mode round-trip verification require an authorized
 openGauss environment; see the repository documentation for the current feature
 inventory and verification evidence. `EnsureDeleted` follows EF's standard semantics
