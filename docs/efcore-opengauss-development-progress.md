@@ -32,7 +32,7 @@
 | Code and projects | Provider, unit/functional/specification tests, opt-in LiveTests and isolated `PackageConsumer` exist on `efcore/10.0`; EF8/EF9 branches are not started |
 | Branches, tags and remotes | Local baseline `master`/`dev` and EF Core 10 branch `efcore/10.0` exist; `efcore/8.0` and `efcore/9.0` are not created yet; no tags or remotes are configured |
 | CI and packages | `.github/workflows/ci-cd.yml` is committed but unexecuted; local pack produces `Sharp.OpenGauss.EntityFrameworkCore.10.0.0` nupkg/snupkg; no package is published and no push/tag was performed |
-| Verified baseline | EF Core 10 offline with `OpenGaussConnector` 0.2.0: 182 tests passed (unit 156, functional 17, specification smoke/logging/DI 9), pack and isolated package-consumer PG check passed; live provider tests were skipped and are not claimed |
+| Verified baseline | EF Core 10 offline with `OpenGaussConnector` 0.2.0: 187 tests passed (unit 161, functional 17, specification smoke/logging/DI 9), pack and isolated package-consumer PG check passed; live provider tests were skipped and are not claimed |
 | Current wait / outstanding prerequisites | Live acceptance still requires authorized openGauss 7.0.0 LTS databases in PG/A/B/C/D, cleanup scope and package ID/prefix confirmation; continue provider-side native arrays/`EF.Parameter` and remaining P0 features against `OpenGaussConnector` 0.2.0 |
 
 ### Walkthrough Findings Closed in This Baseline (2026-12-21)
@@ -170,8 +170,8 @@ Each version branch executes these checks independently. They complement, not re
 
 | Purpose | Exact command (repository root) | Result and artifact |
 | --- | --- | --- |
-| Default offline validation | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 182 passed, 0 failed, 0 skipped: unit 156, functional 17, specification smoke/logging/DI 9. Log: `artifacts/evidence/offline-solution-test.log` |
-| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 54969 bytes and `.snupkg` 24290 bytes (symbols); log `artifacts/evidence/pack.log` |
+| Default offline validation | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 187 passed, 0 failed, 0 skipped: unit 161, functional 17, specification smoke/logging/DI 9. Log: `artifacts/evidence/offline-solution-test.log` |
+| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 54969 bytes and `.snupkg` 24291 bytes (symbols); log `artifacts/evidence/pack.log` |
 | Package-shape verification and isolated consumer | `./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg -RunConsumer` | `PACKAGE_SHAPE_OK id=Sharp.OpenGauss.EntityFrameworkCore version=10.0.0 assets=lib/net10.0`; isolated feed restore and consumer `PACKAGE_CONSUMER_OK mode=PG provider=OpenGauss.EntityFrameworkCore tables=1 sqlLength=132 live=offline`. Log: `artifacts/evidence/package-verify.log` |
 | Isolated consumer all-mode SQL smoke | `OPENGAUSS_TEST_COMPAT_MODE=<PG/A/B/C/D> dotnet run --project artifacts/package-consumer/app/PackageConsumer.csproj -c Release --no-restore` (from the isolated copy produced above) | Five modes print `PACKAGE_CONSUMER_OK mode=<mode> ... live=offline`; log `artifacts/evidence/package-consumer-modes.log` |
 | Live opt-in guard | `dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release` | `LIVE_TESTS_SKIPPED` because `OPENGAUSS_RUN_LIVE_TESTS` is unset; no live database was contacted. Log: `artifacts/evidence/live-skipped.log` |
@@ -182,7 +182,7 @@ Normal and idempotent SQL script generation paths are covered offline through `I
 
 Compiled-model generation is covered offline through the design-time compiled-model generator: generated source is compiled with Roslyn, loaded, and queried through the provider runtime model, including provider annotations and serial value-generation metadata.
 
-Offline model/DDL/query coverage was also added for TPT inheritance hierarchies, table splitting, and complex properties across all five modes; TPC and CRUD/live coverage remain pending for the P1 advanced-mapping feature.
+Offline model/DDL/query coverage was also added for TPT/TPC inheritance hierarchies, table splitting, and complex properties across all five modes; CRUD/live coverage remains pending for the P1 advanced-mapping feature.
 
 | Purpose | Target command/entry point | Evidence required |
 | --- | --- | --- |

@@ -97,6 +97,27 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
     }
 
+    public sealed class TpcContext : DbContext
+    {
+        public TpcContext(OpenGaussCompatibilityMode mode)
+            : base(CreateOptions(mode))
+        {
+        }
+
+        public DbSet<Car> Cars => Set<Car>();
+        public DbSet<Truck> Trucks => Set<Truck>();
+
+        private static DbContextOptions<TpcContext> CreateOptions(OpenGaussCompatibilityMode mode)
+            => new DbContextOptionsBuilder<TpcContext>()
+                .UseOpenGauss(
+                    TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto),
+                    builder => builder.CompatibilityMode(mode))
+                .Options;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Vehicle>().UseTpcMappingStrategy();
+    }
+
     public sealed class AdvancedMappingTests
     {
         public static TheoryData<OpenGaussCompatibilityMode> Modes
@@ -142,6 +163,23 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 .Where(customer => customer.Address.City.Contains("x"))
                 .ToQueryString();
             Assert.Contains("Address_City", complexSql, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Tpc_hierarchy_creates_independent_tables(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TpcContext(mode);
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            var script = context.Database.GenerateCreateScript();
+            Assert.Contains($"CREATE TABLE {quote}Cars{quote}", script, StringComparison.Ordinal);
+            Assert.Contains($"CREATE TABLE {quote}Trucks{quote}", script, StringComparison.Ordinal);
+            Assert.DoesNotContain($"CREATE TABLE {quote}Vehicle{quote}", script, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Name{quote}", script, StringComparison.Ordinal);
+
+            var sql = context.Cars.Where(car => car.Doors > 2).ToQueryString();
+            Assert.Contains($"{quote}Cars{quote}", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain($"{quote}Vehicle{quote}", sql, StringComparison.Ordinal);
         }
     }
 }
