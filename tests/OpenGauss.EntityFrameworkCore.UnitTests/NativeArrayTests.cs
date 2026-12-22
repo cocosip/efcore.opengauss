@@ -14,6 +14,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         public string[] Names { get; set; } = [];
         public Guid[] Keys { get; set; } = [];
         public string[] Labels { get; set; } = [];
+        public int?[] NullableValues { get; set; } = [];
     }
 
     public sealed class ArrayContext : DbContext
@@ -67,6 +68,9 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal("uuid[]", entity.FindProperty(nameof(ArrayEntity.Keys))!.GetRelationalTypeMapping().StoreType);
             var labels = entity.FindProperty(nameof(ArrayEntity.Labels))!.GetRelationalTypeMapping();
             Assert.Equal("character varying(20)[]", labels.StoreType);
+            var nullableValues = entity.FindProperty(nameof(ArrayEntity.NullableValues))!;
+            Assert.True(nullableValues.IsPrimitiveCollection);
+            Assert.Equal("integer[]", nullableValues.GetRelationalTypeMapping().StoreType);
 
             var script = context.Database.GenerateCreateScript();
             var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
@@ -74,12 +78,19 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains($"{quote}Names{quote} text[] NOT NULL", script, StringComparison.Ordinal);
             Assert.Contains($"{quote}Keys{quote} uuid[] NOT NULL", script, StringComparison.Ordinal);
             Assert.Contains($"{quote}Labels{quote} character varying(20)[] NOT NULL", script, StringComparison.Ordinal);
+            Assert.Contains($"{quote}NullableValues{quote} integer[] NOT NULL", script, StringComparison.Ordinal);
 
             var labelsMapping = entity.FindProperty(nameof(ArrayEntity.Labels))!.GetRelationalTypeMapping();
             using var command = new OpenGaussCommand();
             var labelsParameter = Assert.IsType<OpenGaussParameter>(
                 labelsMapping.CreateParameter(command, "@labels", new[] { "ab", "cd" }));
             Assert.Equal("character varying(20)[]", labelsParameter.DataTypeName);
+            var nullableParameter = Assert.IsType<OpenGaussParameter>(
+                nullableValues.GetRelationalTypeMapping().CreateParameter(
+                    command,
+                    "@nullable",
+                    new int?[] { 1, null }));
+            Assert.Equal("integer[]", nullableParameter.DataTypeName);
         }
 
         [Theory]
