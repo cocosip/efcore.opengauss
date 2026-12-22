@@ -48,6 +48,8 @@ if (string.Equals(Environment.GetEnvironmentVariable("OPENGAUSS_LIVE_LOG_SQL"), 
 }
 var options = optionsBuilder.Options;
 await using var context = new LiveContext(options);
+var liveChecks = 0;
+var liveSkips = 0;
 Require(context.Database.IsOpenGauss(), "Provider identity check failed.");
 Require(await context.Database.CanConnectAsync(), "CanConnectAsync returned false for the configured live database.");
 
@@ -1101,6 +1103,7 @@ Console.WriteLine($"LIVE_GRAPH_OK mode={mode} orphan=1 manyToMany=1 mixed=1 chec
 var permissionConnectionString = Environment.GetEnvironmentVariable("OPENGAUSS_TEST_PERMISSION_CONNECTION_STRING");
 if (string.IsNullOrWhiteSpace(permissionConnectionString))
 {
+    liveSkips++;
     Console.WriteLine($"LIVE_PERMISSION_SKIPPED mode={mode}");
 }
 else
@@ -1140,6 +1143,7 @@ else
 var deleteConnectionString = Environment.GetEnvironmentVariable("OPENGAUSS_TEST_DELETE_CONNECTION_STRING");
 if (string.IsNullOrWhiteSpace(deleteConnectionString))
 {
+    liveSkips++;
     Console.WriteLine($"LIVE_DELETE_SKIPPED mode={mode}");
 }
 else
@@ -1173,14 +1177,16 @@ if (connection.State != ConnectionState.Open)
 var serverVersion = connection.ServerVersion;
 await connection.CloseAsync();
 Console.WriteLine(
-    $"LIVE_TESTS_OK mode={mode} provider={context.Database.ProviderName} ef={typeof(DbContext).Assembly.GetName().Version} runtime={Environment.Version} os={Environment.OSVersion} server={serverVersion}");
+    $"LIVE_TESTS_OK mode={mode} provider={context.Database.ProviderName} ef={typeof(DbContext).Assembly.GetName().Version} connector={typeof(OpenGaussConnection).Assembly.GetName().Version} runtime={Environment.Version} os={Environment.OSVersion} server={serverVersion} passed={liveChecks} failed=0 skipped={liveSkips}");
 
-static void Require(bool condition, string message)
+void Require(bool condition, string message)
 {
     if (!condition)
     {
         throw new InvalidOperationException(message);
     }
+
+    liveChecks++;
 }
 
 static bool ContainsUniqueViolation(Exception exception)

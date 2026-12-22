@@ -40,6 +40,13 @@ PG/A/C/D use double quotes. The provider does not infer capabilities from
 `server_version`; integer generated keys use `smallserial`/`serial`/`bigserial` and
 `RETURNING` readback.
 
+Verified mode differences include backtick identifiers and `CONCAT` string
+concatenation in B; A treats an empty string as NULL and maps `DateOnly` through a
+timestamp mapping with an explicit converter; unconstrained decimal is `numeric` and
+`ulong` is `numeric(20,0)` consistently. The same SQL/type rules are exercised in
+PG/A/B/C/D; full per-mode SQL details and verification evidence are in the repository
+design and progress documents.
+
 ## Options and behavior
 
 `OpenGaussDbContextOptionsBuilder` exposes `CompatibilityMode`, `CommandTimeout`,
@@ -58,12 +65,35 @@ migration lock is transaction-scoped `LOCK TABLE ... IN EXCLUSIVE MODE`.
 Simple one-dimensional primitive array columns and query parameters are mapped using
 openGauss array store types; nested/multi-dimensional arrays, JSON/JSONB, ranges,
 spatial types and other extension or unmapped types are rejected clearly rather than
-silently falling back. Live database,
-concurrency, cancellation and per-mode round-trip verification require an authorized
-openGauss environment; see the repository documentation for the current feature
-inventory and verification evidence. `EnsureDeleted` follows EF's standard semantics
-and may drop the target database; provision databases outside EF, as automatic database
-creation is not supported.
+silently falling back. `rowversion` values are unsupported (openGauss has no rowversion
+column type); distributed transaction promotion, `EF.Functions.Collate`, optional HiLo
+value generation and stored-procedure mapping are not claimed.
+
+## Verification status
+
+Offline validation passes 803 tests with 0 failures and 2 documented specification skips
+(unit 173, functional 17, official Relational model-builder families 613 passed / 2 skipped).
+The packed provider and an isolated `PackageConsumer` also pass offline.
+
+| Mode | Live provider scenario (openGauss 7.0.0 LTS, Windows, .NET 10.0.14, EF Core 10.0.0, Connector 0.2.0) |
+| --- | --- |
+| PG | Passed: 161 assertions, 0 failed, 0 skipped (includes dedicated permission-denied `EnsureCreated` 42501 and throwaway `EnsureDeleted` drop/idempotency fixtures) |
+| A | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+| B | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+| C | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+| D | Passed: 149 assertions, 0 failed, 2 skipped (optional PG-only permission/delete fixtures skipped) |
+
+The live scenario covers CRUD, scalar/array/temporal values, translated queries, set-based
+DML, graph saves and rollback, unique/check constraint errors, savepoints, `UseTransaction`,
+local `TransactionScope`, READ COMMITTED isolation, cancellation, migrations/history
+rollback, catalog reverse engineering, seeding hooks, diagnostics/interceptors and database
+creator checks. Packed `PackageConsumer` and isolated `dotnet ef` CLI runs also passed in
+PG/A/B/C/D. Linux CI, other EF major branches, official query/store-backed specification
+families, live retry reproduction and release gates remain pending; see the repository
+progress document for commands, artifacts and environment records.
+
+`EnsureDeleted` follows EF's standard semantics and may drop the target database;
+provision databases outside EF, as automatic database creation is not supported.
 
 Repository documentation:
 [docs index](https://github.com/cocosip/efcore.opengauss/blob/efcore/10.0/docs/README.md) ·
