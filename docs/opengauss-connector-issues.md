@@ -1,12 +1,12 @@
 # OpenGaussConnector ADO.NET Issues for the EF Core Provider
 
-Status date: 2026-12-21. Reference connector: `OpenGaussConnector` 0.2.0 release
-preparation (`cocosip/opengauss-connector-dotnet`).
+Status date: 2026-12-22. Reference connector: published `OpenGaussConnector` 0.2.0
+(`cocosip/opengauss-connector-dotnet`).
 The provider calls connector public APIs; none of the EF Core provider sources
 need to change to work around an unfixed connector issue in this document.
-The provider's existing `OpenGaussConnector [0.1.0,0.2.0)` dependency range
-remains on 0.1.0; adopting the 0.2.0 package is a separate provider upgrade task
-and was not performed in the connector repository.
+The provider adopted the published `OpenGaussConnector` `0.2.0` on `efcore/10.0`
+on 2026-12-22 and now declares the dependency range `[0.2.0, 0.3.0)`. The EF8 and
+EF9 branches are not created yet; when created they start from this `0.2.0` baseline.
 
 ## Bottom line for EF Core development
 

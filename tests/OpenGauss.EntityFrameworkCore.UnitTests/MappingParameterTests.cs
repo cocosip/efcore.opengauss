@@ -27,7 +27,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var fixedStringMapping = source.FindMapping("character(5)")!;
             var fixedStringParameter = Assert.IsType<OpenGaussParameter>(
                 fixedStringMapping.CreateParameter(command, "@fixed", "ab"));
-            Assert.Equal(DbType.String, fixedStringParameter.DbType);
+            Assert.Equal(DbType.StringFixedLength, fixedStringParameter.DbType);
             Assert.Equal("character(5)", fixedStringParameter.DataTypeName);
             Assert.Equal(5, fixedStringParameter.Size);
             var varyingStringParameter = source.FindMapping("character varying(100)")!

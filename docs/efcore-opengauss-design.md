@@ -23,7 +23,7 @@
 
 - On openGauss 7.0.0 LTS, each branch runs all compatibility modes PG, A, B, C and D through the same provider, package and offline Release build/unit/functional/SQL-assertion/specification/package-consumer tests; live acceptance uses an authorized database in each mode on an ordinary direct single-node connection.
 - For each branch and for every compatibility mode, at least one real-database cycle covers: create schema/tables, create/read/update/delete, commit/rollback and savepoint rollback, migration upgrade/rollback, and reverse engineering into a compilable model. The record includes client TFM, provider version, connector version, openGauss version and resolved compatibility mode. Missing mode environments are recorded as unverified, never as passes.
-- Each package contains only the provider asset for its target framework. Its dependency ranges are EF Core `[X.0.0, next-major.0.0)` and `OpenGaussConnector [0.1.0, 0.2.0)`. An isolated consumer restores and runs using only the packed artifact and public NuGet packages.
+- Each package contains only the provider asset for its target framework. Its dependency ranges are EF Core `[X.0.0, next-major.0.0)` and `OpenGaussConnector [0.2.0, 0.3.0)`. An isolated consumer restores and runs using only the packed artifact and public NuGet packages.
 - Known unsupported features, connector dependencies and unverified environments are listed in the version support table or package guide. Skipped tests are never reported as passes.
 
 ### 1.3 Non-Goals and Deferred Scope
@@ -49,7 +49,7 @@
 | `efcore.oceanbase` branches | `efcore/8.0`, `efcore/9.0` and `efcore/10.0` are maintained separately, targeting `net8.0`, `net9.0` and `net10.0` with C# 12, 13 and latest respectively. Each bounds EF dependencies to its own major. Adjacent branches differ by roughly 90 to 158 files, so compiled artifacts cannot be shared across majors. |
 | `efcore.oceanbase` engineering conventions | `Directory.Build.props` plus `Directory.Packages.props` provide central management. Nullable is enabled, implicit usings are disabled, warnings are errors, builds are deterministic. The `.slnx` includes only the provider and offline test projects; opt-in consumers sit outside the default solution. |
 | `efcore.oceanbase` documentation and CI | Documents are organized by lasting topic. Feature, gap and acceptance inventories are owned by the version branch they describe. CI runs on `master` and `efcore/**` across Windows and Linux, excludes `dev` from push runs, validates stable tags against the matching `origin/efcore/<major>.0` ancestor, and publishes with NuGet Trusted Publishing. |
-| `OpenGaussConnector` availability | A NuGet.org query on 2026-12-21 returned only `0.1.0`, which matches the version declared in the local connector source. Statements in the connector docs that it is unpublished, and the `0.5.0` references in `efcore.oceanbase`, cannot be treated as available dependencies. |
+| `OpenGaussConnector` availability | On 2026-12-22 the provider upgraded to the published `OpenGaussConnector` `0.2.0`, which includes the reviewed parameter/type/metadata/savepoint fixes. The earlier `0.1.0` baseline did not contain those fixes. |
 | `OpenGaussConnector` public surface | Public `OpenGaussConnection`, `OpenGaussCommand`, `OpenGaussParameter`, `OpenGaussDataReader`, `OpenGaussTransaction`, `OpenGaussConnectionStringBuilder`, `OpenGaussFactory`, `OpenGaussException`/`PostgresException` and `OpenGaussDbType` are available. The connector supports named parameter rewriting for `@name`/`:name`, `RETURNING`, savepoints, `GetSchema` collections and read-only catalog queries. |
 | Connector verification boundary | The connector passes its own full core suite on openGauss 7.0.0 LTS in PG mode, a subset in A mode on `net10.0`, and focused cases in B mode. openGauss 6.0.6, C/D modes, PostGIS, distributed transactions and several other capabilities remain unverified. |
 | Connector catalog limitations | openGauss reports `server_version` 9.2.4, which hides some PostgreSQL feature gates; use the connector's public `OpenGaussVersion`, `LongServerVersion` and `CompatibilityMode` instead of branching on that number. Connector working-tree fixes report openGauss identity columns through column schema metadata; `serial`/`nextval` remains the migration baseline. Named function arguments are unsupported. |
@@ -154,11 +154,11 @@ The `DbConnection` overload validates at runtime that the instance is an `OpenGa
 
 | EF Core | Branch | Provider line | TFM | LangVersion | EF dependency range | Connector dependency range |
 | --- | --- | --- | --- | --- | --- | --- |
-| 8 | `efcore/8.0` | `8.y.z` (first `8.0.0`) | `net8.0` | 12.0 | `[8.0.0, 9.0.0)` | `[0.1.0, 0.2.0)` |
-| 9 | `efcore/9.0` | `9.y.z` (first `9.0.0`) | `net9.0` | 13.0 | `[9.0.0, 10.0.0)` | `[0.1.0, 0.2.0)` |
-| 10 | `efcore/10.0` | `10.y.z` (first `10.0.0`) | `net10.0` | latest | `[10.0.0, 11.0.0)` | `[0.1.0, 0.2.0)` |
+| 8 | `efcore/8.0` | `8.y.z` (first `8.0.0`) | `net8.0` | 12.0 | `[8.0.0, 9.0.0)` | `[0.2.0, 0.3.0)` |
+| 9 | `efcore/9.0` | `9.y.z` (first `9.0.0`) | `net9.0` | 13.0 | `[9.0.0, 10.0.0)` | `[0.2.0, 0.3.0)` |
+| 10 | `efcore/10.0` | `10.y.z` (first `10.0.0`) | `net10.0` | latest | `[10.0.0, 11.0.0)` | `[0.2.0, 0.3.0)` |
 
-Notes: upstream support for EF Core 8/9 and .NET 8/9 ended on 2026-11-10, but this repository still maintains all three lines as required. `OpenGaussConnector` is currently a `0.x` preview line; the first release bounds it below `0.2.0`. Any breaking connector release that the provider adopts is an explicit upgrade that must rerun all three branch gates; the range is never silently widened.
+Notes: upstream support for EF Core 8/9 and .NET 8/9 ended on 2026-11-10, but this repository still maintains all three lines as required. `OpenGaussConnector` is currently a `0.x` preview line; the provider baseline adopts `0.2.0` and bounds it below `0.3.0`. Any breaking connector release that the provider adopts is an explicit upgrade that must rerun the applicable branch gates; the range is never silently widened.
 
 ### 4.4 Branch Lifecycle
 
@@ -390,7 +390,7 @@ Branch implementation rules:
 
 | ID | Risk or open question | Impact | Closure path | Status |
 | --- | --- | --- | --- | --- |
-| R1 | NuGet has only connector `0.1.0`, while reference docs mention `0.5.0` and an unpublished state | Restore failure or reliance on missing APIs | Treat the public feed as authoritative; first implementation step pins `[0.1.0, 0.2.0)` and probes the package; adopting `0.2.0+` is a separate upgrade task | Open |
+| R1 | Connector `0.2.0` is published with the reviewed fixes; the connector repo still contains later `0.5.0` references | Restore failure or reliance on missing APIs | Treat public NuGet versions as authoritative; the provider pins `[0.2.0, 0.3.0)`; adopting any later connector release is an explicit upgrade task | Closed for `0.2.0` |
 | R2 | Package name/prefix `Sharp.OpenGauss.EntityFrameworkCore` and `UseOpenGauss` are not yet confirmed by the user | Renaming after first publish is costly | Review and confirm D4; verify the NuGet ID again before publishing | Open |
 | R3 | No public `cocosip/efcore.opengauss` exists; a private baseline may have different naming or APIs | Naming/API mismatch | User provides the internal baseline or confirms this design's naming | Open |
 | R4 | No openGauss 7.0.0 LTS database and credentials are assigned for provider live tests; connector live results are not provider acceptance | Acceptance blocked or falsely reported complete | User/operations provides an authorized test database, cleanup scope and secret injection; start with a read-only/connection probe | Open |
@@ -405,6 +405,6 @@ Branch implementation rules:
 
 - [cocosip/efcore.oceanbase](https://github.com/cocosip/efcore.oceanbase): repository layout, `.gitignore`/`.gitattributes`, central package management, branch and CI templates, documentation ownership patterns.
 - [cocosip/opengauss-connector-dotnet](https://github.com/cocosip/opengauss-connector-dotnet): `OpenGaussConnector` public API, verified compatibility-mode scope and catalog limitations (`docs/`, `src/OpenGaussConnector/`).
-- [NuGet: OpenGaussConnector](https://www.nuget.org/packages/OpenGaussConnector): available version `0.1.0` as of 2026-12-21.
+- [NuGet: OpenGaussConnector](https://www.nuget.org/packages/OpenGaussConnector): available versions `0.1.0` and `0.2.0`; `0.2.0` adopted on 2026-12-22.
 - [npgsql/efcore.pg](https://github.com/npgsql/efcore.pg): reference only for EF relational-provider structure and version differences; not a runtime dependency.
 - [EF Core 9 What's New](https://learn.microsoft.com/ef/core/what-is-new/ef-core-9.0/whatsnew), [EF Core 9 Breaking Changes](https://learn.microsoft.com/ef/core/what-is-new/ef-core-9.0/breaking-changes), [EF Core 10 What's New](https://learn.microsoft.com/ef/core/what-is-new/ef-core-10.0/whatsnew), [EF Core 10 Breaking Changes](https://learn.microsoft.com/ef/core/what-is-new/ef-core-10.0/breaking-changes), and [Writing a Database Provider](https://learn.microsoft.com/ef/core/providers/writing-a-provider).

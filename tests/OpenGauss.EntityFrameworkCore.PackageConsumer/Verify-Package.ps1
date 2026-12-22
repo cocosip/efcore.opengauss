@@ -60,7 +60,7 @@ try {
     $expected = @{
         'Microsoft.EntityFrameworkCore' = '[10.0.0, 11.0.0)'
         'Microsoft.EntityFrameworkCore.Relational' = '[10.0.0, 11.0.0)'
-        'OpenGaussConnector' = '[0.1.0, 0.2.0)'
+        'OpenGaussConnector' = '[0.2.0, 0.3.0)'
     }
     foreach ($id in $expected.Keys) {
         if (-not $dependencies.ContainsKey($id)) { throw "Missing dependency: $id" }

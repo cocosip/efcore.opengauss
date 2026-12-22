@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Offline EF Core 10 vertical slice implemented and tested on `efcore/10.0`; paused until `OpenGaussConnector` 0.2.0 is published and adopted; live acceptance pending |
+| Status | Offline EF Core 10 vertical slice implemented and tested on `efcore/10.0` against published `OpenGaussConnector` 0.2.0; live acceptance and remaining P0 features pending |
 | Date | 2026-12-21 |
 | Design | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Progress | [efcore.opengauss Development Progress](efcore-opengauss-development-progress.md) |

@@ -18,7 +18,7 @@ supported behavior are owned by the [design baseline](efcore-opengauss-design.md
 - Project files use SDK-style projects, `TargetFramework` from
   `Directory.Build.props`, and central package versions from
   `Directory.Packages.props`. Provider dependencies are bounded to the matching EF
-  Core major and `OpenGaussConnector [0.1.0, 0.2.0)`.
+Core major and `OpenGaussConnector [0.2.0, 0.3.0)`.
 
 ## Provider layers and ownership
 

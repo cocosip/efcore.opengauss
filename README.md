@@ -10,8 +10,8 @@ compatibility modes PG, A, B, C and D together.
 - Offline EF Core 10 vertical slice is implemented and builds with 0 warnings / 0 errors.
 - Default solution tests (unit, functional model/DDL, specification package smoke) pass offline.
 - `Sharp.OpenGauss.EntityFrameworkCore` `10.0.0` packs with a `net10.0` asset and bounded
-  EF Core `[10.0.0, 11.0.0)` / `OpenGaussConnector` `[0.1.0, 0.2.0)` dependencies; the isolated
-  package consumer runs offline.
+  EF Core `[10.0.0, 11.0.0)` / `OpenGaussConnector` `[0.2.0, 0.3.0)` dependencies; the isolated
+  package consumer restores published `OpenGaussConnector` `0.2.0` and runs offline.
 - Live-database verification (openGauss 7.0.0 LTS in PG/A/B/C/D), full reverse-engineering
   round trips, concurrency/migrations and publish gates remain unverified until an authorized
   environment and release authorization are available. See the
