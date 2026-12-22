@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -263,6 +264,26 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 
             var history = context.GetService<IHistoryRepository>();
             Assert.Contains("\"app\".\"History\"", history.GetCreateScript(), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Relational_connection_declares_ambient_transaction_support()
+        {
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG))
+                .Options;
+            using var context = new DbContext(options);
+            var connection = context.GetService<IRelationalConnection>();
+            PropertyInfo? property = null;
+            for (var type = connection.GetType(); type is not null && property is null; type = type.BaseType)
+            {
+                property = type.GetProperty(
+                    "SupportsAmbientTransactions",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+            }
+
+            Assert.NotNull(property);
+            Assert.True((bool)property!.GetValue(connection)!);
         }
 
         [Fact]

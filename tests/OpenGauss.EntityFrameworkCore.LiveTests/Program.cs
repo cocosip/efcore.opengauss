@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Linq;
+using System.Transactions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -293,6 +294,7 @@ try
 }
 finally
 {
+    await context.Database.CloseConnectionAsync();
     if (rawConnection.State != ConnectionState.Closed)
     {
         await rawConnection.CloseAsync();
@@ -320,6 +322,47 @@ using (var canceled = new CancellationTokenSource())
 Require(
     context.Database.GetDbConnection().State == ConnectionState.Closed,
     "Pre-canceled query left the provider connection open.");
+
+var ambientOptions = new TransactionOptions
+{
+    IsolationLevel = System.Transactions.IsolationLevel.ReadCommitted,
+    Timeout = TimeSpan.FromSeconds(30)
+};
+var ambientRollbackMarker = "ambient-rollback-" + Guid.NewGuid().ToString("N");
+using (var scope = new TransactionScope(
+           TransactionScopeOption.Required,
+           ambientOptions,
+           TransactionScopeAsyncFlowOption.Enabled))
+{
+    var ambientItem = new LiveItem { Name = ambientRollbackMarker, Score = 5m };
+    context.Items.Add(ambientItem);
+    await context.SaveChangesAsync();
+    Require(ambientItem.Id > 0, "TransactionScope insert did not read back the serial key.");
+}
+context.ChangeTracker.Clear();
+Require(
+    !await context.Items.AnyAsync(i => i.Name == ambientRollbackMarker),
+    "TransactionScope rollback left the row visible.");
+
+var ambientCommitMarker = "ambient-commit-" + Guid.NewGuid().ToString("N");
+using (var scope = new TransactionScope(
+           TransactionScopeOption.Required,
+           ambientOptions,
+           TransactionScopeAsyncFlowOption.Enabled))
+{
+    var ambientItem = new LiveItem { Name = ambientCommitMarker, Score = 6m };
+    context.Items.Add(ambientItem);
+    await context.SaveChangesAsync();
+    Require(ambientItem.Id > 0, "TransactionScope commit insert did not read back the serial key.");
+    scope.Complete();
+}
+context.ChangeTracker.Clear();
+Require(
+    await context.Items.AnyAsync(i => i.Name == ambientCommitMarker),
+    "TransactionScope commit did not persist the row.");
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "TransactionScope left the provider connection open.");
 
 var designServices = new ServiceCollection();
 designServices.AddLogging();

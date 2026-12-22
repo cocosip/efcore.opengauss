@@ -11,6 +11,8 @@ namespace OpenGauss.EntityFrameworkCore.Storage
     {
         private readonly OpenGaussCompatibilityMode _compatibilityMode;
 
+        protected override bool SupportsAmbientTransactions => true;
+
         public OpenGaussRelationalConnection(RelationalConnectionDependencies dependencies)
             : base(dependencies)
         {
