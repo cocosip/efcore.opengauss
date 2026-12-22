@@ -213,6 +213,29 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal(OpenGaussCompatibilityMode.B, closure.MethodCalls[0].Arguments[0]);
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Identifier_escaping_handles_embedded_quotes_and_reserved_words(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var helper = context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            var embedded = "a" + quote + "b";
+
+            Assert.Equal($"{quote}a{quote}{quote}b{quote}", helper.DelimitIdentifier(embedded));
+            Assert.Equal($"{quote}select{quote}", helper.DelimitIdentifier("select"));
+            Assert.Equal($"{quote}MyTable{quote}", helper.DelimitIdentifier("MyTable"));
+            Assert.Equal(
+                $"{quote}s{quote}.{quote}{quote}{quote}{quote}",
+                helper.DelimitIdentifier(quote, "s"));
+            Assert.Equal($"{quote}s{quote}.{quote}t{quote}", helper.DelimitIdentifier("t", "s"));
+
+            var builder = new System.Text.StringBuilder("prefix:");
+            helper.DelimitIdentifier(builder, embedded);
+            Assert.Equal($"prefix:{quote}a{quote}{quote}b{quote}", builder.ToString());
+        }
+
         private static string OpenGaussValueGenerationStrategyConventionSerial()
             => OpenGauss.EntityFrameworkCore.Metadata.Conventions.OpenGaussValueGenerationStrategyConvention.SerialStrategy;
 
