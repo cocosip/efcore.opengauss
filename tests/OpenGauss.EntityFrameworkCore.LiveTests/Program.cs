@@ -63,6 +63,7 @@ try
                  "OpenGaussProviderLiveItems",
                  "OpenGaussProviderLiveMigrated",
                  "OpenGaussProviderLiveSequenceItems",
+                 "OpenGaussProviderLiveSeedingItems",
                  "__LiveMigrationsHistory"
              })
     {
@@ -79,6 +80,108 @@ try
 finally
 {
     await cleanupConnection.CloseAsync();
+}
+
+var seedRuns = 0;
+var seedingOptions = new DbContextOptionsBuilder<SeedingContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .UseAsyncSeeding(async (seedingContext, operationsPerformed, cancellationToken) =>
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        seedRuns++;
+        seedingContext.Set<SeededItem>().Add(
+            new SeededItem { Name = $"seed-{seedRuns}-{operationsPerformed}" });
+        await seedingContext.SaveChangesAsync(cancellationToken);
+    })
+    .Options;
+await using var seedingContext = new SeedingContext(seedingOptions);
+Require(
+    await seedingContext.Database.EnsureCreatedAsync(),
+    "First seeding EnsureCreatedAsync did not report operations performed.");
+Require(seedRuns == 1, "Async seeding did not run exactly once on first EnsureCreatedAsync.");
+Require(await seedingContext.SeedItems.CountAsync() == 1, "Async seeding did not persist its first row.");
+Require(
+    !await seedingContext.Database.EnsureCreatedAsync(),
+    "Second seeding EnsureCreatedAsync reported operations performed.");
+Require(seedRuns == 2, "Async seeding did not run again when EnsureCreatedAsync made no changes.");
+Require(await seedingContext.SeedItems.CountAsync() == 2, "Async seeding did not persist its second row.");
+
+using var seedingCancellation = new CancellationTokenSource();
+var canceledSeedEntered = false;
+var canceledSeedingOptions = new DbContextOptionsBuilder<SeedingContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .UseAsyncSeeding((_, _, cancellationToken) =>
+    {
+        canceledSeedEntered = true;
+        seedingCancellation.Cancel();
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    })
+    .Options;
+await using var canceledSeedingContext = new SeedingContext(canceledSeedingOptions);
+var seedingCanceled = false;
+try
+{
+    await canceledSeedingContext.Database.EnsureCreatedAsync(seedingCancellation.Token);
+}
+catch (OperationCanceledException)
+{
+    seedingCanceled = true;
+}
+Require(seedingCanceled && canceledSeedEntered, "Async seeding cancellation did not propagate.");
+Require(await seedingContext.SeedItems.CountAsync() == 2, "Canceled async seeding committed a row.");
+
+var failingSeedingOptions = new DbContextOptionsBuilder<SeedingContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .UseAsyncSeeding(async (_, _, _) =>
+    {
+        await Task.Yield();
+        throw new InvalidOperationException("seed-failure");
+    })
+    .Options;
+await using var failingSeedingContext = new SeedingContext(failingSeedingOptions);
+var seedErrorPropagated = false;
+try
+{
+    await failingSeedingContext.Database.EnsureCreatedAsync();
+}
+catch (InvalidOperationException exception)
+    when (exception.Message == "seed-failure")
+{
+    seedErrorPropagated = true;
+}
+Require(seedErrorPropagated, "Async seeding error did not propagate.");
+Require(await seedingContext.SeedItems.CountAsync() == 2, "Failed async seeding committed a row.");
+Require(
+    failingSeedingContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Failed async seeding left the provider connection open.");
+
+var syncSeedRuns = 0;
+var syncSeedingOptions = new DbContextOptionsBuilder<SeedingContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .UseSeeding((syncSeedingContext, _) =>
+    {
+        syncSeedRuns++;
+        syncSeedingContext.Set<SeededItem>().Add(new SeededItem { Name = $"sync-seed-{syncSeedRuns}" });
+        syncSeedingContext.SaveChanges();
+    })
+    .Options;
+await using var syncSeedingContext = new SeedingContext(syncSeedingOptions);
+Require(!syncSeedingContext.Database.EnsureCreated(), "Synchronous seeding EnsureCreated reported changes.");
+Require(syncSeedRuns == 1, "Synchronous seeding did not run exactly once.");
+Require(await seedingContext.SeedItems.CountAsync() == 3, "Synchronous seeding did not persist its row.");
+Console.WriteLine($"LIVE_SEEDING_OK mode={mode} async=2 sync=1 cancel=1 error=1");
+var seedingConnection = seedingContext.Database.GetDbConnection();
+await seedingConnection.OpenAsync();
+try
+{
+    await using var seedingCleanup = seedingConnection.CreateCommand();
+    seedingCleanup.CommandText = "DROP TABLE IF EXISTS " + quote + "OpenGaussProviderLiveSeedingItems" + quote;
+    await seedingCleanup.ExecuteNonQueryAsync();
+}
+finally
+{
+    await seedingConnection.CloseAsync();
 }
 
 Require(await context.Database.EnsureCreatedAsync(), "EnsureCreatedAsync did not create the live test tables.");
@@ -596,6 +699,23 @@ public sealed class LiveSequenceContext(DbContextOptions<LiveSequenceContext> op
 public sealed class LiveSequenceItem
 {
     public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class SeedingContext(DbContextOptions<SeedingContext> options) : DbContext(options)
+{
+    public DbSet<SeededItem> SeedItems => Set<SeededItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SeededItem>().ToTable("OpenGaussProviderLiveSeedingItems");
+        modelBuilder.Entity<SeededItem>().Property(item => item.Name).HasMaxLength(120);
+    }
+}
+
+public sealed class SeededItem
+{
+    public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
 }
 
