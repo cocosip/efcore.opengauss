@@ -65,6 +65,11 @@ try
                  "OpenGaussProviderLiveMigrated",
                  "OpenGaussProviderLiveSequenceItems",
                  "OpenGaussProviderLiveSeedingItems",
+                 "OpenGaussProviderLiveGraphItemTags",
+                 "OpenGaussProviderLiveGraphItems",
+                 "OpenGaussProviderLiveGraphTags",
+                 "OpenGaussProviderLiveGraphChildren",
+                 "OpenGaussProviderLiveGraphParents",
                  "__LiveMigrationsHistory"
              })
     {
@@ -730,6 +735,127 @@ Require(
 Console.WriteLine(
     $"LIVE_DIAGNOSTICS_OK mode={mode} defaultLogSafe=1 sensitive=1 readerSync={interceptor.ReaderSyncCalls} readerAsync={interceptor.ReaderAsyncCalls} nonQuerySync={interceptor.NonQuerySyncCalls} nonQueryAsync={interceptor.NonQueryAsyncCalls}");
 
+var graphOptions = new DbContextOptionsBuilder<LiveGraphContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using var graphContext = new LiveGraphContext(graphOptions);
+await graphContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+var graphCheckConnection = graphContext.Database.GetDbConnection();
+await graphContext.Database.OpenConnectionAsync();
+try
+{
+    await using var checkConstraint = graphCheckConnection.CreateCommand();
+    checkConstraint.CommandText = "ALTER TABLE " + quote + "OpenGaussProviderLiveGraphParents" + quote
+        + " ADD CONSTRAINT " + quote + "CK_OpenGaussProviderLiveGraphParents_Name" + quote
+        + " CHECK (length(name) >= 3)";
+    await checkConstraint.ExecuteNonQueryAsync();
+}
+finally
+{
+    await graphContext.Database.CloseConnectionAsync();
+}
+
+var graphParent = new LiveGraphParent
+{
+    Name = "graph-parent-" + Guid.NewGuid().ToString("N"),
+    Children =
+    [
+        new LiveGraphChild { Label = "child-a-" + Guid.NewGuid().ToString("N") },
+        new LiveGraphChild { Label = "child-b-" + Guid.NewGuid().ToString("N") }
+    ]
+};
+var graphTagOne = new LiveGraphTag { Name = "tag-one-" + Guid.NewGuid().ToString("N") };
+var graphTagTwo = new LiveGraphTag { Name = "tag-two-" + Guid.NewGuid().ToString("N") };
+var graphItem = new LiveGraphItem
+{
+    Name = "graph-item-" + Guid.NewGuid().ToString("N"),
+    ItemTags =
+    [
+        new LiveGraphItemTag { Tag = graphTagOne },
+        new LiveGraphItemTag { Tag = graphTagTwo }
+    ]
+};
+graphContext.AddRange(graphParent, graphItem);
+await graphContext.SaveChangesAsync();
+Require(
+    graphParent.Id > 0 && graphParent.Children.All(child => child.Id > 0),
+    "Graph insert did not assign parent/child keys.");
+Require(
+    graphItem.Id > 0 && graphTagOne.Id > 0 && graphTagTwo.Id > 0,
+    "Many-to-many insert did not assign entity keys.");
+Require(await graphContext.ItemTags.CountAsync() == 2, "Many-to-many insert did not persist two links.");
+
+var removedChild = graphParent.Children.Single(child => child.Label.StartsWith("child-b-", StringComparison.Ordinal));
+graphParent.Name += "-updated";
+graphParent.Children.Remove(removedChild);
+graphParent.Children.Add(new LiveGraphChild { Label = "child-c-" + Guid.NewGuid().ToString("N") });
+graphItem.Name += "-updated";
+var removedLink = graphItem.ItemTags.Single(link => link.TagId == graphTagOne.Id || link.Tag == graphTagOne);
+graphItem.ItemTags.Remove(removedLink);
+var graphTagThree = new LiveGraphTag { Name = "tag-three-" + Guid.NewGuid().ToString("N") };
+graphItem.ItemTags.Add(new LiveGraphItemTag { Tag = graphTagThree });
+await graphContext.SaveChangesAsync();
+graphContext.ChangeTracker.Clear();
+
+var loadedGraphParent = await graphContext.Parents
+    .Include(parent => parent.Children)
+    .SingleAsync(parent => parent.Id == graphParent.Id);
+Require(
+    loadedGraphParent.Name.EndsWith("-updated", StringComparison.Ordinal),
+    "Mixed save did not update the parent.");
+Require(
+    loadedGraphParent.Children.Count == 2
+    && loadedGraphParent.Children.All(child => !child.Label.StartsWith("child-b-", StringComparison.Ordinal))
+    && loadedGraphParent.Children.Any(child => child.Label.StartsWith("child-c-", StringComparison.Ordinal)),
+    "Mixed save did not orphan-delete and insert the expected children.");
+var loadedGraphItem = await graphContext.Items
+    .Include(item => item.ItemTags)
+    .ThenInclude(link => link.Tag)
+    .SingleAsync(item => item.Id == graphItem.Id);
+Require(
+    loadedGraphItem.Name.EndsWith("-updated", StringComparison.Ordinal),
+    "Mixed save did not update the many-to-many owner.");
+Require(
+    loadedGraphItem.ItemTags.Count == 2
+    && loadedGraphItem.ItemTags.Any(link => link.Tag.Name.StartsWith("tag-two-", StringComparison.Ordinal))
+    && loadedGraphItem.ItemTags.Any(link => link.Tag.Name.StartsWith("tag-three-", StringComparison.Ordinal)),
+    "Mixed save did not update many-to-many links.");
+Require(
+    !await graphContext.Children.AnyAsync(child => child.Id == removedChild.Id),
+    "Orphan delete left the removed child row.");
+Require(
+    await graphContext.Tags.CountAsync() == 3,
+    "Mixed save inserted or deleted the wrong number of tags.");
+
+await using (var constraintTransaction = await graphContext.Database.BeginTransactionAsync())
+{
+    graphContext.Parents.Add(new LiveGraphParent { Name = "x" });
+    DbUpdateException? constraintFailure = null;
+    try
+    {
+        await graphContext.SaveChangesAsync();
+    }
+    catch (DbUpdateException caught)
+    {
+        constraintFailure = caught;
+    }
+
+    Require(constraintFailure is not null, "Check constraint failure did not raise DbUpdateException.");
+    Require(constraintFailure!.Entries.Count == 1, "Check constraint DbUpdateException entries mismatch.");
+    Require(
+        ContainsSqlState(constraintFailure, "23514"),
+        "Check constraint failure did not preserve connector SQLSTATE 23514.");
+    await constraintTransaction.RollbackAsync();
+    graphContext.ChangeTracker.Clear();
+    Require(
+        await graphContext.Parents.CountAsync() == 1,
+        "Rollback after check constraint failure left an unexpected parent row.");
+}
+Require(
+    graphContext.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Graph scenario left the provider connection open.");
+Console.WriteLine($"LIVE_GRAPH_OK mode={mode} orphan=1 manyToMany=1 mixed=1 check=1");
+
 var connection = context.Database.GetDbConnection();
 if (connection.State != ConnectionState.Open)
 {
@@ -749,10 +875,14 @@ static void Require(bool condition, string message)
 }
 
 static bool ContainsUniqueViolation(Exception exception)
+    => ContainsSqlState(exception, "23505");
+
+static bool ContainsSqlState(Exception exception, string sqlState)
 {
     for (Exception? current = exception; current is not null; current = current.InnerException)
     {
-        if (current is PostgresException { SqlState: "23505" })
+        if (current is PostgresException postgresException
+            && string.Equals(postgresException.SqlState, sqlState, StringComparison.Ordinal))
         {
             return true;
         }
@@ -915,6 +1045,90 @@ public sealed class LiveCommandInterceptor : DbCommandInterceptor
         NonQueryAsyncCalls++;
         return ValueTask.FromResult(result);
     }
+}
+
+public sealed class LiveGraphContext(DbContextOptions<LiveGraphContext> options) : DbContext(options)
+{
+    public DbSet<LiveGraphParent> Parents => Set<LiveGraphParent>();
+    public DbSet<LiveGraphChild> Children => Set<LiveGraphChild>();
+    public DbSet<LiveGraphItem> Items => Set<LiveGraphItem>();
+    public DbSet<LiveGraphTag> Tags => Set<LiveGraphTag>();
+    public DbSet<LiveGraphItemTag> ItemTags => Set<LiveGraphItemTag>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveGraphParent>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveGraphParents");
+            entity.Property(parent => parent.Name).HasColumnName("name").HasMaxLength(120);
+            entity.HasMany(parent => parent.Children)
+                .WithOne(child => child.Parent)
+                .HasForeignKey(child => child.ParentId);
+        });
+        modelBuilder.Entity<LiveGraphChild>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveGraphChildren");
+            entity.Property(child => child.Label).HasMaxLength(120);
+        });
+        modelBuilder.Entity<LiveGraphItem>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveGraphItems");
+            entity.Property(item => item.Name).HasMaxLength(120);
+        });
+        modelBuilder.Entity<LiveGraphTag>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveGraphTags");
+            entity.Property(tag => tag.Name).HasMaxLength(120);
+        });
+        modelBuilder.Entity<LiveGraphItemTag>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveGraphItemTags");
+            entity.HasKey(link => new { link.ItemId, link.TagId });
+            entity.HasOne(link => link.Item)
+                .WithMany(item => item.ItemTags)
+                .HasForeignKey(link => link.ItemId);
+            entity.HasOne(link => link.Tag)
+                .WithMany(tag => tag.ItemTags)
+                .HasForeignKey(link => link.TagId);
+        });
+    }
+}
+
+public sealed class LiveGraphParent
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<LiveGraphChild> Children { get; set; } = [];
+}
+
+public sealed class LiveGraphChild
+{
+    public int Id { get; set; }
+    public int ParentId { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public LiveGraphParent Parent { get; set; } = null!;
+}
+
+public sealed class LiveGraphItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<LiveGraphItemTag> ItemTags { get; set; } = [];
+}
+
+public sealed class LiveGraphTag
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<LiveGraphItemTag> ItemTags { get; set; } = [];
+}
+
+public sealed class LiveGraphItemTag
+{
+    public int ItemId { get; set; }
+    public int TagId { get; set; }
+    public LiveGraphItem Item { get; set; } = null!;
+    public LiveGraphTag Tag { get; set; } = null!;
 }
 
 public sealed class LiveMigratedItem

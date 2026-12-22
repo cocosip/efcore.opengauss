@@ -287,6 +287,63 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
 
         [Fact]
+        public void Model_identifier_length_matches_openGauss_limit_and_truncates_constraints()
+        {
+            var options = new DbContextOptionsBuilder<LongIdentifierContext>()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG))
+                .Options;
+            using var context = new LongIdentifierContext(options);
+            Assert.Equal(63, context.Model.GetMaxIdentifierLength());
+            var foreignKeys = context.Model.GetEntityTypes()
+                .SelectMany(entityType => entityType.GetForeignKeys())
+                .ToList();
+            Assert.Equal(2, foreignKeys.Count);
+            var names = foreignKeys.Select(foreignKey => foreignKey.GetConstraintName()).ToList();
+            Assert.All(names, name => Assert.True(name is not null && name.Length <= 63));
+            Assert.Equal(names.Count, names.Distinct().Count());
+        }
+
+        private sealed class LongIdentifierContext(DbContextOptions<LongIdentifierContext> options) : DbContext(options)
+        {
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<LongIdentifierPrincipalOneEntityWithAnExtremelyLongName>()
+                    .ToTable("OpenGaussLongIdentifierPrincipalOne");
+                modelBuilder.Entity<LongIdentifierPrincipalTwoEntityWithAnExtremelyLongName>()
+                    .ToTable("OpenGaussLongIdentifierPrincipalTwo");
+                modelBuilder.Entity<LongIdentifierJoinEntityWithAnExtremelyLongName>(entity =>
+                {
+                    entity.ToTable("OpenGaussLongIdentifierJoinEntity");
+                    entity.HasOne(item => item.One)
+                        .WithMany()
+                        .HasForeignKey(item => item.OneId);
+                    entity.HasOne(item => item.Two)
+                        .WithMany()
+                        .HasForeignKey(item => item.TwoId);
+                });
+            }
+        }
+
+        private sealed class LongIdentifierPrincipalOneEntityWithAnExtremelyLongName
+        {
+            public int Id { get; set; }
+        }
+
+        private sealed class LongIdentifierPrincipalTwoEntityWithAnExtremelyLongName
+        {
+            public int Id { get; set; }
+        }
+
+        private sealed class LongIdentifierJoinEntityWithAnExtremelyLongName
+        {
+            public int Id { get; set; }
+            public int OneId { get; set; }
+            public int TwoId { get; set; }
+            public LongIdentifierPrincipalOneEntityWithAnExtremelyLongName One { get; set; } = null!;
+            public LongIdentifierPrincipalTwoEntityWithAnExtremelyLongName Two { get; set; } = null!;
+        }
+
+        [Fact]
         public void Has_tables_query_is_scoped_to_tables_in_current_schemas()
         {
             Assert.Contains(

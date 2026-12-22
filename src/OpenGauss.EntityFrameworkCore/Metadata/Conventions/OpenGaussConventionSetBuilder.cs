@@ -15,6 +15,8 @@ namespace OpenGauss.EntityFrameworkCore.Metadata.Conventions
         public override ConventionSet CreateConventionSet()
         {
             var conventionSet = base.CreateConventionSet();
+            conventionSet.ModelInitializedConventions.Add(
+                new RelationalMaxIdentifierLengthConvention(63, Dependencies, RelationalDependencies));
             conventionSet.ModelFinalizingConventions.Add(new OpenGaussValueGenerationStrategyConvention());
             return conventionSet;
         }
