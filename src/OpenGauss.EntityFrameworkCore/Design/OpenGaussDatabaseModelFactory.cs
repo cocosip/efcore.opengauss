@@ -148,12 +148,17 @@ namespace OpenGauss.EntityFrameworkCore.Design
                        pg_catalog.format_type(a.atttypid, a.atttypmod) AS store_type,
                        a.attnotnull AS not_null,
                        pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS default_expr,
-                       pg_catalog.col_description(c.oid, a.attnum) AS comment
+                       pg_catalog.col_description(c.oid, a.attnum) AS comment,
+                       CASE WHEN ic.is_identity = 'YES' THEN true ELSE false END AS is_identity
                 FROM pg_catalog.pg_attribute AS a
                 JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
                 JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
                 LEFT JOIN pg_catalog.pg_attrdef AS d
                        ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+                LEFT JOIN information_schema.columns AS ic
+                       ON ic.table_schema = n.nspname
+                       AND ic.table_name = c.relname
+                       AND ic.column_name = a.attname
                 WHERE a.attnum > 0
                   AND NOT a.attisdropped
                   AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
@@ -189,7 +194,11 @@ namespace OpenGauss.EntityFrameworkCore.Design
                 };
 
                 var defaultExpr = RowString(row, "default_expr");
-                if (defaultExpr is not null)
+                if (RowValue(row, "is_identity") is true)
+                {
+                    column.ValueGenerated = ValueGenerated.OnAdd;
+                }
+                else if (defaultExpr is not null)
                 {
                     if (IsSerialDefault(defaultExpr, storeType))
                     {
