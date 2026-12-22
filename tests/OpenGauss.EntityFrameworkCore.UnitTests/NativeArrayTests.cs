@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using OpenGaussConnector;
 
 namespace OpenGauss.EntityFrameworkCore.UnitTests
@@ -11,6 +12,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         public int[] Values { get; set; } = [];
         public string[] Names { get; set; } = [];
         public Guid[] Keys { get; set; } = [];
+        public string[] Labels { get; set; } = [];
     }
 
     public sealed class ArrayContext : DbContext
@@ -26,6 +28,11 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             => optionsBuilder.UseOpenGauss(
                 TestContext.ConnectionString(OpenGaussCompatibilityMode.Auto),
                 options => options.CompatibilityMode(_mode));
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ArrayEntity>()
+                .Property(e => e.Labels)
+                .HasColumnType("character varying(20)[]");
     }
 
     public sealed class NativeArrayTests
@@ -43,12 +50,21 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal("integer[]", entity.FindProperty(nameof(ArrayEntity.Values))!.GetRelationalTypeMapping().StoreType);
             Assert.Equal("text[]", entity.FindProperty(nameof(ArrayEntity.Names))!.GetRelationalTypeMapping().StoreType);
             Assert.Equal("uuid[]", entity.FindProperty(nameof(ArrayEntity.Keys))!.GetRelationalTypeMapping().StoreType);
+            var labels = entity.FindProperty(nameof(ArrayEntity.Labels))!.GetRelationalTypeMapping();
+            Assert.Equal("character varying(20)[]", labels.StoreType);
 
             var script = context.Database.GenerateCreateScript();
             var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
             Assert.Contains($"{quote}Values{quote} integer[] NOT NULL", script, StringComparison.Ordinal);
             Assert.Contains($"{quote}Names{quote} text[] NOT NULL", script, StringComparison.Ordinal);
             Assert.Contains($"{quote}Keys{quote} uuid[] NOT NULL", script, StringComparison.Ordinal);
+            Assert.Contains($"{quote}Labels{quote} character varying(20)[] NOT NULL", script, StringComparison.Ordinal);
+
+            var labelsMapping = entity.FindProperty(nameof(ArrayEntity.Labels))!.GetRelationalTypeMapping();
+            using var command = new OpenGaussCommand();
+            var labelsParameter = Assert.IsType<OpenGaussParameter>(
+                labelsMapping.CreateParameter(command, "@labels", new[] { "ab", "cd" }));
+            Assert.Equal("character varying(20)[]", labelsParameter.DataTypeName);
         }
 
         [Theory]

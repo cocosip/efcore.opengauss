@@ -59,7 +59,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             Type? providerType,
             CoreTypeMapping? elementMapping)
         {
-            if (info.StoreTypeName is not null || providerType is not null)
+            if (providerType is not null)
             {
                 return null;
             }
@@ -76,7 +76,25 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 return null;
             }
 
-            var resolvedElement = elementMapping as RelationalTypeMapping
+            RelationalTypeMapping? resolvedElement = null;
+            if (info.StoreTypeName is not null)
+            {
+                var storeType = info.StoreTypeName.Trim();
+                if (!storeType.EndsWith("[]", StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                var elementStoreType = storeType[..^2].Trim();
+                if (elementStoreType.Length == 0 || elementStoreType.EndsWith("[]", StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                resolvedElement = base.FindMapping(providerElement, elementStoreType);
+            }
+
+            resolvedElement ??= elementMapping as RelationalTypeMapping
                 ?? FindMapping(providerElement) as RelationalTypeMapping;
             return resolvedElement is null
                 ? null
