@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Linq;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
@@ -26,6 +27,11 @@ namespace OpenGauss.EntityFrameworkCore.Query
         private static readonly MethodInfo ContainsMethod
             = typeof(string).GetRuntimeMethod(nameof(string.Contains), [typeof(string)])!;
 
+        private static readonly MethodInfo CollateMethodDefinition
+            = typeof(RelationalDbFunctionsExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Single(method => method.Name == nameof(RelationalDbFunctionsExtensions.Collate)
+                    && method.IsGenericMethodDefinition);
+
         private static readonly MethodInfo ConstructPatternMethod
             = typeof(OpenGaussSqlTranslatingExpressionVisitor).GetMethod(
                 nameof(ConstructPatternParameter),
@@ -46,6 +52,12 @@ namespace OpenGauss.EntityFrameworkCore.Query
 
         protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
         {
+            if (methodCallExpression.Method.IsGenericMethod
+                && methodCallExpression.Method.GetGenericMethodDefinition() == CollateMethodDefinition)
+            {
+                return QueryCompilationContext.NotTranslatedExpression;
+            }
+
             var method = methodCallExpression.Method;
             PatternMatchKind? kind = method == StartsWithMethod
                 ? PatternMatchKind.StartsWith

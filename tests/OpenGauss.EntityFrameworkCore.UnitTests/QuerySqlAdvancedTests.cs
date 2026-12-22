@@ -200,6 +200,30 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("INTERVAL '", sql, StringComparison.OrdinalIgnoreCase);
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Unsupported_string_overloads_fail_translation_without_client_evaluation(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.Equals("seed", StringComparison.OrdinalIgnoreCase))
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.Contains("seed", StringComparison.OrdinalIgnoreCase))
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.ToUpperInvariant() == "SEED")
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => EF.Functions.Collate(b.Name, "C") == "seed")
+                    .ToQueryString());
+        }
+
         [Fact]
         public void String_char_overloads_translate()
         {
