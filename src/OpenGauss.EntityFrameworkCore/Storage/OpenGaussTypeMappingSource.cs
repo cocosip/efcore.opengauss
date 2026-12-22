@@ -110,7 +110,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
         {
             if (collectionType.IsArray)
             {
-                return collectionType.GetElementType();
+                return collectionType.GetArrayRank() == 1 ? collectionType.GetElementType() : null;
             }
 
             if (collectionType.IsGenericType
@@ -562,7 +562,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             }
 
             if (scale is not null and (< 0 or > 38)
-                || precision is not null && scale > precision)
+                || precision is not null && scale is not null && scale > precision)
             {
                 throw new ArgumentOutOfRangeException(nameof(scale), scale, "Numeric scale must be between 0 and precision.");
             }
@@ -598,9 +598,9 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             int? size,
             bool isFixedLength)
         {
-            if (size is <= 0)
+            if (size < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(size), size, "String length must be positive.");
+                size = null;
             }
 
             var effectiveFixed = storeBase == "character" || isFixedLength;
