@@ -255,6 +255,102 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 
         [Theory]
         [MemberData(nameof(Modes))]
+        public void Migration_generator_covers_sequences_constraints_indexes_and_schema_drop(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var generator = context.GetService<IMigrationsSqlGenerator>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            string Q(string identifier) => $"{quote}{identifier}{quote}";
+            var table = $"{Q("s")}.{Q("t")}";
+            var sequence = $"{Q("s")}.{Q("seq")}";
+
+            var createSequence = Generate(generator, new CreateSequenceOperation
+            {
+                Name = "seq",
+                Schema = "s",
+                ClrType = typeof(long),
+                StartValue = 5,
+                IncrementBy = 2,
+                MinValue = 1,
+                MaxValue = 100,
+                IsCyclic = true
+            });
+            Assert.Contains($"CREATE SEQUENCE {sequence}", createSequence, StringComparison.Ordinal);
+            Assert.Contains("START WITH 5 INCREMENT BY 2", createSequence, StringComparison.Ordinal);
+            Assert.Contains("MINVALUE 1 MAXVALUE 100 CYCLE", createSequence, StringComparison.Ordinal);
+
+            var alterSequence = Generate(generator, new AlterSequenceOperation
+            {
+                Name = "seq",
+                Schema = "s",
+                IncrementBy = 3
+            });
+            Assert.Contains($"ALTER SEQUENCE {sequence} INCREMENT BY 3", alterSequence, StringComparison.Ordinal);
+
+            var dropSequence = Generate(generator, new DropSequenceOperation
+            {
+                Name = "seq",
+                Schema = "s"
+            });
+            Assert.Contains($"DROP SEQUENCE {sequence}", dropSequence, StringComparison.Ordinal);
+
+            var addPrimaryKey = Generate(generator, new AddPrimaryKeyOperation
+            {
+                Name = "pk",
+                Table = "t",
+                Schema = "s",
+                Columns = ["Id"]
+            });
+            Assert.Contains($"ALTER TABLE {table} ADD CONSTRAINT {Q("pk")} PRIMARY KEY ({Q("Id")})",
+                addPrimaryKey, StringComparison.Ordinal);
+
+            var addForeignKey = Generate(generator, new AddForeignKeyOperation
+            {
+                Name = "fk",
+                Table = "t",
+                Schema = "s",
+                Columns = ["ParentId"],
+                PrincipalTable = "p",
+                PrincipalSchema = "s",
+                PrincipalColumns = ["Id"],
+                OnDelete = Microsoft.EntityFrameworkCore.Migrations.ReferentialAction.Cascade
+            });
+            Assert.Contains(
+                $"ALTER TABLE {table} ADD CONSTRAINT {Q("fk")} FOREIGN KEY ({Q("ParentId")}) "
+                + $"REFERENCES {Q("s")}.{Q("p")} ({Q("Id")}) ON DELETE CASCADE",
+                addForeignKey,
+                StringComparison.Ordinal);
+
+            var addUnique = Generate(generator, new AddUniqueConstraintOperation
+            {
+                Name = "u",
+                Table = "t",
+                Schema = "s",
+                Columns = ["Name"]
+            });
+            Assert.Contains($"ALTER TABLE {table} ADD CONSTRAINT {Q("u")} UNIQUE ({Q("Name")})",
+                addUnique, StringComparison.Ordinal);
+
+            var createIndex = Generate(generator, new CreateIndexOperation
+            {
+                Name = "ix",
+                Table = "t",
+                Schema = "s",
+                Columns = ["Name"],
+                IsUnique = true,
+                Filter = $"{Q("Active")} = true"
+            });
+            Assert.Contains($"CREATE UNIQUE INDEX {Q("ix")} ON {table} ({Q("Name")})",
+                createIndex, StringComparison.Ordinal);
+            Assert.Contains($"WHERE {Q("Active")} = true", createIndex, StringComparison.Ordinal);
+
+            var dropSchema = Generate(generator, new DropSchemaOperation { Name = "old" });
+            Assert.Contains($"DROP SCHEMA {Q("old")}", dropSchema, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
         public void Seed_data_operations_generate_insert_update_delete_sql(OpenGaussCompatibilityMode mode)
         {
             using var context = new TestContext(mode, viaCallback: true);
