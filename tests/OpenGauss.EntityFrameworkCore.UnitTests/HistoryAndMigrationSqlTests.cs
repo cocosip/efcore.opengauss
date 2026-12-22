@@ -39,6 +39,14 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("= '20261221_01''quoted'", begin, StringComparison.Ordinal);
             Assert.Contains("END $EF$", history.GetEndIfScript(), StringComparison.Ordinal);
             Assert.Contains("IF EXISTS(SELECT 1 FROM", history.GetBeginIfExistsScript(migrationId), StringComparison.Ordinal);
+
+            var insert = history.GetInsertScript(new HistoryRow(migrationId, "10.0.0"));
+            Assert.Contains($"INSERT INTO {table}", insert, StringComparison.Ordinal);
+            Assert.Contains("'20261221_01''quoted'", insert, StringComparison.Ordinal);
+            Assert.Contains("'10.0.0'", insert, StringComparison.Ordinal);
+            var delete = history.GetDeleteScript(migrationId);
+            Assert.Contains($"DELETE FROM {table}", delete, StringComparison.Ordinal);
+            Assert.Contains("'20261221_01''quoted'", delete, StringComparison.Ordinal);
         }
 
         [Theory]
@@ -347,6 +355,76 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 
             var dropSchema = Generate(generator, new DropSchemaOperation { Name = "old" });
             Assert.Contains($"DROP SCHEMA {Q("old")}", dropSchema, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Migration_generator_covers_table_column_constraint_and_raw_sql_operations(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var generator = context.GetService<IMigrationsSqlGenerator>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            string Q(string identifier) => $"{quote}{identifier}{quote}";
+            var table = $"{Q("s")}.{Q("t")}";
+
+            var addColumn = Generate(generator, new AddColumnOperation
+            {
+                Name = "c",
+                Table = "t",
+                Schema = "s",
+                ClrType = typeof(string),
+                ColumnType = "character varying(20)",
+                IsNullable = true
+            });
+            Assert.Contains($"ALTER TABLE {table} ADD {Q("c")} character varying(20) NULL",
+                addColumn, StringComparison.Ordinal);
+
+            var dropColumn = Generate(generator, new DropColumnOperation
+            {
+                Name = "c",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP COLUMN {Q("c")}",
+                dropColumn, StringComparison.Ordinal);
+
+            var dropTable = Generate(generator, new DropTableOperation
+            {
+                Name = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"DROP TABLE {table}", dropTable, StringComparison.Ordinal);
+
+            var dropUnique = Generate(generator, new DropUniqueConstraintOperation
+            {
+                Name = "u",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP CONSTRAINT {Q("u")}",
+                dropUnique, StringComparison.Ordinal);
+
+            var dropPrimaryKey = Generate(generator, new DropPrimaryKeyOperation
+            {
+                Name = "pk",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP CONSTRAINT {Q("pk")}",
+                dropPrimaryKey, StringComparison.Ordinal);
+
+            var dropForeignKey = Generate(generator, new DropForeignKeyOperation
+            {
+                Name = "fk",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP CONSTRAINT {Q("fk")}",
+                dropForeignKey, StringComparison.Ordinal);
+
+            var rawSql = Generate(generator, new SqlOperation { Sql = "SELECT 1" });
+            Assert.Contains("SELECT 1", rawSql, StringComparison.Ordinal);
         }
 
         [Theory]
