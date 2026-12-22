@@ -64,7 +64,7 @@ and may drop the target database; provision databases outside EF, as automatic d
 creation is not supported.
 
 Repository documentation:
-[docs index](../../docs/README.md) ·
-[design](../../docs/efcore-opengauss-design.md) ·
-[feature inventory](../../docs/efcore-opengauss-feature-inventory.md) ·
-[progress](../../docs/efcore-opengauss-development-progress.md).
+[docs index](https://github.com/cocosip/efcore.opengauss/blob/efcore/10.0/docs/README.md) ·
+[design](https://github.com/cocosip/efcore.opengauss/blob/efcore/10.0/docs/efcore-opengauss-design.md) ·
+[feature inventory](https://github.com/cocosip/efcore.opengauss/blob/efcore/10.0/docs/efcore-opengauss-feature-inventory.md) ·
+[progress](https://github.com/cocosip/efcore.opengauss/blob/efcore/10.0/docs/efcore-opengauss-development-progress.md).

@@ -152,6 +152,54 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.IsType<OpenGaussQueryableMethodTranslatingExpressionVisitorFactory>(factory);
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Temporal_members_and_interval_components_translate(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var sql = context.Blogs
+                .Select(b => new
+                {
+                    CreatedYear = b.Created.Year,
+                    CreatedMonth = b.Created.Month,
+                    CreatedDay = b.Created.Day,
+                    CreatedHour = b.Created.Hour,
+                    CreatedMinute = b.Created.Minute,
+                    CreatedSecond = b.Created.Second,
+                    CreatedMillisecond = b.Created.Millisecond,
+                    CreatedDate = b.Created.Date,
+                    CreatedTime = b.Created.TimeOfDay,
+                    AddedHours = b.Created.AddHours(2),
+                    AddedMinutes = b.Created.AddMinutes(3),
+                    AddedSeconds = b.Created.AddSeconds(4),
+                    UpdatedYear = b.Updated.Year,
+                    UpdatedDate = b.Updated.Date,
+                    UpdatedDays = b.Updated.AddDays(1),
+                    MonthDay = b.Day.AddMonths(1),
+                    YearDay = b.Day.AddYears(1),
+                    AtHour = b.At.AddHours(1),
+                    AtMinute = b.At.AddMinutes(2),
+                    DurationMinutes = b.Duration.Minutes,
+                    DurationSeconds = b.Duration.Seconds,
+                    DurationMilliseconds = b.Duration.Milliseconds,
+                    DurationTotalDays = b.Duration.TotalDays,
+                    DurationTotalHours = b.Duration.TotalHours,
+                    DurationTotalMilliseconds = b.Duration.TotalMilliseconds
+                })
+                .ToQueryString();
+
+            Assert.Contains("date_part('year'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('month'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('day'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('hour'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('minute'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('second'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('milliseconds'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('epoch'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_trunc(", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("INTERVAL '", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
         [Fact]
         public void String_char_overloads_translate()
         {
