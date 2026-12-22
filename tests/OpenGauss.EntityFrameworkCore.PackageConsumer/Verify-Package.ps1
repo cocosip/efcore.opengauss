@@ -117,8 +117,33 @@ if ($RunConsumer) {
         if ($libraries -match 'OpenGauss\.EntityFrameworkCore\.UnitTests|OceanBase') {
             throw 'Isolated consumer leaked a non-package project dependency.'
         }
-        & dotnet run --project PackageConsumer.csproj -c $Configuration --no-restore
-        if ($LASTEXITCODE -ne 0) { throw "Isolated consumer run failed with exit code $LASTEXITCODE." }
+        $previousMode = $env:OPENGAUSS_TEST_COMPAT_MODE
+        $modeOutput = @()
+        try {
+            foreach ($mode in @('PG', 'A', 'B', 'C', 'D')) {
+                $env:OPENGAUSS_TEST_COMPAT_MODE = $mode
+                $output = @(& dotnet run --project PackageConsumer.csproj -c $Configuration --no-restore)
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Isolated consumer run failed for mode $mode with exit code $LASTEXITCODE."
+                }
+                if (-not (($output -join "`n") -match "PACKAGE_CONSUMER_OK mode=$mode ")) {
+                    throw "Isolated consumer did not report PACKAGE_CONSUMER_OK for mode $mode."
+                }
+                $output | ForEach-Object { Write-Output $_ }
+                $modeOutput += $output
+            }
+        }
+        finally {
+            if ($null -eq $previousMode) {
+                Remove-Item Env:OPENGAUSS_TEST_COMPAT_MODE -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:OPENGAUSS_TEST_COMPAT_MODE = $previousMode
+            }
+        }
+        $evidence = Join-Path $repoRoot 'artifacts/evidence'
+        New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+        Set-Content -Path (Join-Path $evidence 'package-consumer-modes.log') -Value $modeOutput -Encoding utf8
     }
     finally {
         Pop-Location
