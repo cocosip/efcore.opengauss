@@ -32,7 +32,7 @@
 | Code and projects | Provider, unit/functional/specification tests, opt-in LiveTests and isolated `PackageConsumer` exist on `efcore/10.0`; EF8/EF9 branches are not started |
 | Branches, tags and remotes | Local baseline `master`/`dev` and EF Core 10 branch `efcore/10.0` exist; `efcore/8.0` and `efcore/9.0` are not created yet; no tags or remotes are configured |
 | CI and packages | `.github/workflows/ci-cd.yml` is committed but unexecuted; local pack produces `Sharp.OpenGauss.EntityFrameworkCore.10.0.0` nupkg/snupkg; no package is published and no push/tag was performed |
-| Verified baseline | EF Core 10 offline with `OpenGaussConnector` 0.2.0: 163 tests passed (unit 144, functional 17, specification package/model smoke 2), pack and isolated package-consumer PG check passed; live provider tests were skipped and are not claimed |
+| Verified baseline | EF Core 10 offline with `OpenGaussConnector` 0.2.0: 167 tests passed (unit 144, functional 17, specification smoke/logging 6), pack and isolated package-consumer PG check passed; live provider tests were skipped and are not claimed |
 | Current wait / outstanding prerequisites | Live acceptance still requires authorized openGauss 7.0.0 LTS databases in PG/A/B/C/D, cleanup scope and package ID/prefix confirmation; continue provider-side native arrays/`EF.Parameter` and remaining P0 features against `OpenGaussConnector` 0.2.0 |
 
 ### Walkthrough Findings Closed in This Baseline (2026-12-21)
@@ -170,13 +170,13 @@ Each version branch executes these checks independently. They complement, not re
 
 | Purpose | Exact command (repository root) | Result and artifact |
 | --- | --- | --- |
-| Default offline validation | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 163 passed, 0 failed, 0 skipped: unit 144, functional 17, specification package/model smoke 2. Log: `artifacts/evidence/offline-solution-test.log` |
-| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 54966 bytes and `.snupkg` 24290 bytes (symbols); log `artifacts/evidence/pack.log` |
+| Default offline validation | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 167 passed, 0 failed, 0 skipped: unit 144, functional 17, specification smoke/logging 6. Log: `artifacts/evidence/offline-solution-test.log` |
+| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 54968 bytes and `.snupkg` 24291 bytes (symbols); log `artifacts/evidence/pack.log` |
 | Package-shape verification and isolated consumer | `./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg -RunConsumer` | `PACKAGE_SHAPE_OK id=Sharp.OpenGauss.EntityFrameworkCore version=10.0.0 assets=lib/net10.0`; isolated feed restore and consumer `PACKAGE_CONSUMER_OK mode=PG provider=OpenGauss.EntityFrameworkCore tables=1 sqlLength=132 live=offline`. Log: `artifacts/evidence/package-verify.log` |
 | Isolated consumer all-mode SQL smoke | `OPENGAUSS_TEST_COMPAT_MODE=<PG/A/B/C/D> dotnet run --project artifacts/package-consumer/app/PackageConsumer.csproj -c Release --no-restore` (from the isolated copy produced above) | Five modes print `PACKAGE_CONSUMER_OK mode=<mode> ... live=offline`; log `artifacts/evidence/package-consumer-modes.log` |
 | Live opt-in guard | `dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release` | `LIVE_TESTS_SKIPPED` because `OPENGAUSS_RUN_LIVE_TESTS` is unset; no live database was contacted. Log: `artifacts/evidence/live-skipped.log` |
 
-The specification project currently verifies the EF Core 10.0.0 specification package asset and provider model smoke; selected official specification families and store-backed families remain pending. `dotnet test` was not run on Linux; the workflow is committed but unexecuted. Package consumer live SQL/CRUD mode remains untested without an authorized database.
+The specification project verifies the EF Core 10.0.0 specification package asset, provider model smoke, and the official `LoggingTestBase` scenarios (default options, no-tracking, sensitive data logging, and invalid include path errors); additional official specification families and store-backed families remain pending. `dotnet test` was not run on Linux; the workflow is committed but unexecuted. Package consumer live SQL/CRUD mode remains untested without an authorized database.
 
 Normal and idempotent SQL script generation paths are covered offline through `IMigrator.GenerateScript` against an in-assembly test migration; CLI/bundle tooling and live application remain pending.
 
