@@ -248,6 +248,60 @@ await using (var savepointTransaction = await context.Database.BeginTransactionA
 
 Require(await context.Items.AnyAsync(i => i.Name.EndsWith("-committed")), "Committed savepoint work was not persisted.");
 
+var duplicateName = "duplicate-" + Guid.NewGuid().ToString("N");
+await using (var failureTransaction = await context.Database.BeginTransactionAsync())
+{
+    var original = new LiveItem { Name = duplicateName, Score = 1m };
+    context.Items.Add(original);
+    await context.SaveChangesAsync();
+    var duplicate = new LiveItem { Name = duplicateName, Score = 2m };
+    context.Items.Add(duplicate);
+    DbUpdateException? failure = null;
+    try
+    {
+        await context.SaveChangesAsync();
+    }
+    catch (DbUpdateException caught)
+    {
+        failure = caught;
+    }
+
+    Require(failure is not null, "Unique-key failure did not raise DbUpdateException.");
+    Require(failure!.Entries.Count == 1, "DbUpdateException did not expose the failing entry.");
+    Require(ContainsUniqueViolation(failure), "DbUpdateException did not preserve connector SQLSTATE 23505.");
+    await failureTransaction.RollbackAsync();
+    context.ChangeTracker.Clear();
+    Require(!await context.Items.AnyAsync(i => i.Name == duplicateName), "Rollback after unique-key failure did not remove rows.");
+}
+
+context.ChangeTracker.Clear();
+var rawConnection = context.Database.GetDbConnection();
+await rawConnection.OpenAsync();
+try
+{
+    await using var rawTransaction = await rawConnection.BeginTransactionAsync();
+    var rawMarker = "use-tx-" + Guid.NewGuid().ToString("N");
+    await context.Database.UseTransactionAsync(rawTransaction);
+    var rawItem = new LiveItem { Name = rawMarker, Score = 4m };
+    context.Items.Add(rawItem);
+    await context.SaveChangesAsync();
+    Require(rawItem.Id > 0, "UseTransaction insert did not read back the serial key.");
+    await rawTransaction.RollbackAsync();
+    await context.Database.UseTransactionAsync(null);
+    context.ChangeTracker.Clear();
+    Require(!await context.Items.AnyAsync(i => i.Name == rawMarker), "UseTransaction rollback did not remove the row.");
+}
+finally
+{
+    if (rawConnection.State != ConnectionState.Closed)
+    {
+        await rawConnection.CloseAsync();
+    }
+}
+Require(
+    rawConnection.State == ConnectionState.Closed,
+    "UseTransaction block left the provider connection open.");
+
 using (var canceled = new CancellationTokenSource())
 {
     canceled.Cancel();
@@ -263,6 +317,9 @@ using (var canceled = new CancellationTokenSource())
 
     Require(observedCancellation, "Pre-canceled query did not throw OperationCanceledException.");
 }
+Require(
+    context.Database.GetDbConnection().State == ConnectionState.Closed,
+    "Pre-canceled query left the provider connection open.");
 
 var designServices = new ServiceCollection();
 designServices.AddLogging();
@@ -342,7 +399,10 @@ Require(tableDropped, "Migration Down did not drop the migrated table.");
 Console.WriteLine($"LIVE_MIGRATION_OK mode={mode} applied=1 rolledBack=1");
 
 var connection = context.Database.GetDbConnection();
-await connection.OpenAsync();
+if (connection.State != ConnectionState.Open)
+{
+    await connection.OpenAsync();
+}
 var serverVersion = connection.ServerVersion;
 await connection.CloseAsync();
 Console.WriteLine(
@@ -354,6 +414,19 @@ static void Require(bool condition, string message)
     {
         throw new InvalidOperationException(message);
     }
+}
+
+static bool ContainsUniqueViolation(Exception exception)
+{
+    for (Exception? current = exception; current is not null; current = current.InnerException)
+    {
+        if (current is PostgresException { SqlState: "23505" })
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 static async Task<int> HistoryCountAsync(LiveMigrationContext context, string quote)
@@ -374,6 +447,7 @@ public sealed class LiveContext(DbContextOptions<LiveContext> options) : DbConte
     {
         modelBuilder.Entity<LiveItem>().ToTable("OpenGaussProviderLiveItems");
         modelBuilder.Entity<LiveItem>().Property(item => item.Name).HasMaxLength(120);
+        modelBuilder.Entity<LiveItem>().HasIndex(item => item.Name).IsUnique();
         modelBuilder.Entity<LiveTypedItem>().ToTable("OpenGaussProviderLiveTypedItems");
         modelBuilder.Entity<LiveTypedItem>().Property(item => item.Name).HasMaxLength(160);
         modelBuilder.Entity<LiveParent>().ToTable("OpenGaussProviderLiveParents");
