@@ -10,6 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Sharp.OpenGauss.EntityFrameworkCore" Version="$(OpenGaussProviderVersion)" />
-    <PackageReference Include="OpenGaussConnector" Version="[0.2.0]" />
+    <PackageReference Include="OpenGaussConnector" Version="[0.2.2]" />
   </ItemGroup>
 </Project>

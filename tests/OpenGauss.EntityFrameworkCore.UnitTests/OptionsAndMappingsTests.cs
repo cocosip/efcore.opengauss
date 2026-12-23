@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
@@ -68,6 +69,68 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 .Options;
 
             Assert.Equal(mode, options.FindExtension<OpenGaussOptionsExtension>()!.CompatibilityMode);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void UseOpenGauss_accepts_data_source_and_creates_connections_from_it(OpenGaussCompatibilityMode mode)
+        {
+            using var dataSource = new OpenGaussDataSourceBuilder(TestContext.ConnectionString(mode)).Build();
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(dataSource)
+                .Options;
+            var extension = options.FindExtension<OpenGaussOptionsExtension>()!;
+
+            Assert.Same(dataSource, extension.DataSource);
+            Assert.Equal(mode, extension.CompatibilityMode);
+
+            using (var context = new DbContext(options))
+            {
+                var connection = context.Database.GetDbConnection();
+                Assert.IsType<OpenGaussConnection>(connection);
+                Assert.Equal(ConnectionState.Closed, connection.State);
+            }
+
+            using var replacement = dataSource.CreateConnection();
+            Assert.Equal(ConnectionState.Closed, replacement.State);
+        }
+
+        [Fact]
+        public void UseOpenGauss_validates_and_replaces_data_source()
+        {
+            Assert.Throws<ArgumentNullException>(() =>
+                new DbContextOptionsBuilder().UseOpenGauss((OpenGaussDataSource)null!));
+
+            using var dataSource = new OpenGaussDataSourceBuilder(
+                TestContext.ConnectionString(OpenGaussCompatibilityMode.PG)).Build();
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(dataSource)
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.B))
+                .Options;
+            var extension = options.FindExtension<OpenGaussOptionsExtension>()!;
+            Assert.Null(extension.DataSource);
+            Assert.Equal(OpenGaussCompatibilityMode.B, extension.CompatibilityMode);
+        }
+
+        [Fact]
+        public void MaxBatchSize_is_opt_in_and_validated()
+        {
+            var defaultOptions = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG))
+                .Options;
+            Assert.Null(defaultOptions.FindExtension<OpenGaussOptionsExtension>()!.MaxBatchSize);
+
+            var batchedOptions = new DbContextOptionsBuilder()
+                .UseOpenGauss(
+                    TestContext.ConnectionString(OpenGaussCompatibilityMode.PG),
+                    options => options.MaxBatchSize(25))
+                .Options;
+            Assert.Equal(25, batchedOptions.FindExtension<OpenGaussOptionsExtension>()!.MaxBatchSize);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DbContextOptionsBuilder().UseOpenGauss(
+                    TestContext.ConnectionString(OpenGaussCompatibilityMode.PG),
+                    options => options.MaxBatchSize(0)));
         }
 
         [Fact]

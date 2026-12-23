@@ -48,13 +48,15 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal("'(x)'", columns["Name"].DefaultValueSql);
             Assert.True(columns["Name"].IsNullable);
             Assert.Equal("text[]", columns["Tags"].StoreType);
-            Assert.DoesNotContain("Payload", columns.Keys);
+            Assert.Equal("jsonb", columns["Payload"].StoreType);
+            Assert.True(columns["Payload"].IsNullable);
 
             Assert.NotNull(blogs.PrimaryKey);
             Assert.Equal("pk_blogs", blogs.PrimaryKey!.Name);
             Assert.Equal("Id", Assert.Single(blogs.PrimaryKey.Columns).Name);
             Assert.Equal("u_blogs_name", Assert.Single(blogs.UniqueConstraints).Name);
-            var foreignKey = Assert.Single(blogs.ForeignKeys);
+            Assert.Equal(2, blogs.ForeignKeys.Count);
+            var foreignKey = blogs.ForeignKeys.Single(item => item.Name == "fk_blogs_author");
             Assert.Equal("fk_blogs_author", foreignKey.Name);
             Assert.Equal(ReferentialAction.Cascade, foreignKey.OnDelete);
             Assert.Equal("AuthorId", Assert.Single(foreignKey.Columns).Name);
@@ -79,10 +81,8 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.False(sequence.IsCyclic);
             Assert.True(model.Sequences.Single(item => item.Name == "author_seq").IsCyclic);
 
-            Assert.Contains(reporter.Warnings, warning => warning.Contains("Payload", StringComparison.Ordinal));
             Assert.Contains(reporter.Warnings, warning => warning.Contains("ix_expr", StringComparison.Ordinal));
             Assert.Contains(reporter.Warnings, warning => warning.Contains("fk_missing_principal", StringComparison.Ordinal));
-            Assert.Contains(reporter.Warnings, warning => warning.Contains("fk_bad", StringComparison.Ordinal));
         }
 
         [Fact]

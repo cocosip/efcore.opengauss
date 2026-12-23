@@ -1,5 +1,6 @@
 #pragma warning disable EF1001 // Relational query pipeline extension uses EF's SQL expression seam.
 using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
@@ -76,9 +77,72 @@ namespace OpenGauss.EntityFrameworkCore.Query
                 valueColumn,
                 identifier: [],
                 _sqlAliasManager);
+            var ordinalityMapping = RelationalDependencies.TypeMappingSource.FindMapping(typeof(long))!;
+            select.AppendOrdering(new OrderingExpression(
+                new ColumnExpression("__ord", tableAlias, typeof(long), ordinalityMapping, nullable: false),
+                ascending: true));
             return new ShapedQueryExpression(
                 select,
                 new ProjectionBindingExpression(select, new ProjectionMember(), elementType));
+        }
+
+        protected override ShapedQueryExpression? TransformJsonQueryToTable(JsonQueryExpression jsonQueryExpression)
+        {
+            if (!jsonQueryExpression.IsCollection
+                || jsonQueryExpression.StructuralType.GetContainerColumnName() is not null
+                && jsonQueryExpression.JsonColumn.TypeMapping is not OpenGauss.EntityFrameworkCore.Storage.OpenGaussStructuralJsonTypeMapping)
+            {
+                return base.TransformJsonQueryToTable(jsonQueryExpression);
+            }
+
+            var jsonMapping = jsonQueryExpression.JsonColumn.TypeMapping;
+            if (jsonMapping is null
+                || jsonMapping.StoreType is not ("json" or "jsonb"))
+            {
+                return null;
+            }
+
+            var propertySegment = jsonQueryExpression.Path
+                .LastOrDefault(segment => segment.PropertyName is not null);
+            var propertyName = propertySegment.PropertyName ?? jsonQueryExpression.JsonColumn.Name;
+            var alias = _sqlAliasManager.GenerateTableAlias(propertyName);
+            var jsonArray = new JsonScalarExpression(
+                jsonQueryExpression.JsonColumn,
+                jsonQueryExpression.Path,
+                typeof(string),
+                jsonMapping,
+                jsonQueryExpression.IsNullable);
+            var columns = new List<(string Name, string StoreType)>();
+            foreach (var property in jsonQueryExpression.StructuralType.GetPropertiesInHierarchy())
+            {
+                var jsonPropertyName = property.GetJsonPropertyName();
+                if (jsonPropertyName is null)
+                {
+                    continue;
+                }
+
+                var mapping = property.GetRelationalTypeMapping();
+                columns.Add((jsonPropertyName, mapping.StoreType));
+            }
+
+            var table = new OpenGaussJsonCollectionTableExpression(
+                alias,
+                jsonArray,
+                columns,
+                jsonMapping.StoreType);
+            var identifierMapping = RelationalDependencies.TypeMappingSource.FindMapping(typeof(long))!;
+            var select = CreateSelect(
+                jsonQueryExpression,
+                table,
+                "__ord",
+                typeof(long),
+                identifierMapping);
+            return new ShapedQueryExpression(
+                select,
+                new RelationalStructuralTypeShaperExpression(
+                    jsonQueryExpression.StructuralType,
+                    new ProjectionBindingExpression(select, new ProjectionMember(), typeof(ValueBuffer)),
+                    nullable: false));
         }
     }
 

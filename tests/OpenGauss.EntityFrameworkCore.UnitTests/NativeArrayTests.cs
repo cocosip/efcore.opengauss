@@ -135,7 +135,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 .Where(e => e.Values.Contains(value) && e.Names.Contains(name))
                 .ToQueryString();
             Assert.Contains("FROM unnest(", containsSql, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("(unnest)", containsSql, StringComparison.Ordinal);
+            Assert.Contains("WITH ORDINALITY", containsSql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains($"{quote}Values{quote}", containsSql, StringComparison.Ordinal);
             Assert.Contains($"{quote}Names{quote}", containsSql, StringComparison.Ordinal);
             Assert.Contains("@", containsSql, StringComparison.Ordinal);

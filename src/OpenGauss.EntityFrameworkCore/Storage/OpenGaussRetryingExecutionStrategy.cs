@@ -51,6 +51,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             if (exception is PostgresException postgresException)
             {
                 return postgresException.IsTransient
+                    || postgresException.SqlState == "57P01"
                     || postgresException.SqlState is { } sqlState
                     && _additionalErrorCodes.Contains(sqlState);
             }

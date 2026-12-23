@@ -18,6 +18,7 @@ namespace OpenGauss.EntityFrameworkCore.Query
         // result sets as providers without multiple active result sets do.
         public override bool IsBuffering
             => base.IsBuffering || QuerySplittingBehavior == Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SplitQuery;
+
     }
 
     internal sealed class OpenGaussQueryCompilationContextFactory : IQueryCompilationContextFactory

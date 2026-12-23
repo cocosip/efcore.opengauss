@@ -3,6 +3,7 @@ using System.Collections;
 using System.Data.Common;
 using OpenGaussConnector;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace OpenGauss.EntityFrameworkCore.Storage
@@ -27,7 +28,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                     collectionType,
                     converter: CreateCollectionConverter(collectionType, elementMapping),
                     elementMapping: elementMapping,
-                    jsonValueReaderWriter: elementMapping.JsonValueReaderWriter),
+                    jsonValueReaderWriter: CreateCollectionJsonReaderWriter(collectionType, elementMapping)),
                 elementMapping.StoreType + "[]",
                 dbType: null,
                 unicode: elementMapping.IsUnicode,
@@ -35,13 +36,56 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 precision: elementMapping.Precision,
                 scale: elementMapping.Scale);
 
+        private static JsonValueReaderWriter? CreateCollectionJsonReaderWriter(
+            Type collectionType,
+            RelationalTypeMapping elementMapping)
+        {
+            var elementReaderWriter = elementMapping.JsonValueReaderWriter;
+            if (elementReaderWriter is null || collectionType == elementMapping.ClrType)
+            {
+                return null;
+            }
+
+            var elementType = elementMapping.ClrType;
+            JsonValueReaderWriter? readerWriter;
+            if (elementType.IsValueType && Nullable.GetUnderlyingType(elementType) is null)
+            {
+                var readerWriterType = typeof(JsonCollectionOfStructsReaderWriter<,>)
+                    .MakeGenericType(collectionType, elementType);
+                readerWriter = (JsonValueReaderWriter?)Activator.CreateInstance(
+                    readerWriterType,
+                    elementReaderWriter);
+            }
+            else
+            {
+                var readerWriterType = typeof(JsonCollectionOfReferencesReaderWriter<,>)
+                    .MakeGenericType(collectionType, elementType);
+                readerWriter = (JsonValueReaderWriter?)Activator.CreateInstance(
+                    readerWriterType,
+                    elementReaderWriter);
+            }
+
+            return readerWriter;
+        }
+
         private static ValueConverter? CreateCollectionConverter(
             Type collectionType,
             RelationalTypeMapping elementMapping)
         {
-            if (elementMapping.Converter is not { } elementConverter
-                || !collectionType.IsArray
-                || collectionType.GetArrayRank() != 1)
+            if (!collectionType.IsArray || collectionType.GetArrayRank() != 1)
+            {
+                return null;
+            }
+
+            var elementConverter = elementMapping.Converter;
+            if (elementConverter is null && elementMapping.ClrType == typeof(DateTimeOffset))
+            {
+                elementConverter = new ValueConverter<DateTimeOffset, DateTimeOffset>(
+                    value => value.ToUniversalTime(),
+                    value => value);
+            }
+
+            if (elementConverter is null)
             {
                 return null;
             }

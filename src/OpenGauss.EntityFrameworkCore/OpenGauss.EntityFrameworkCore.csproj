@@ -15,6 +15,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" IncludeAssets="all" />
     <PackageReference Include="OpenGaussConnector" />
+    <PackageReference Include="OpenGaussConnector.NodaTime" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenGauss.EntityFrameworkCore.UnitTests" />

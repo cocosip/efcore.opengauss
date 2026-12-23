@@ -29,7 +29,10 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains($"{quote}Name{quote}", sql, StringComparison.Ordinal);
             Assert.Contains($"FROM {quote}Blogs{quote} AS {quote}b{quote}", sql, StringComparison.Ordinal);
             Assert.Contains(@"LIKE @prefix_startswith ESCAPE '\'", sql, StringComparison.Ordinal);
-            Assert.Contains(@"ESCAPE ''", sql, StringComparison.Ordinal);
+            Assert.Contains(
+                mode == OpenGaussConnector.OpenGaussCompatibilityMode.A ? "ESCAPE chr(1)" : @"ESCAPE ''",
+                sql,
+                StringComparison.Ordinal);
             Assert.Contains("ESCAPE '!'", sql, StringComparison.Ordinal);
 
             var literalSql = context.Blogs
@@ -39,14 +42,17 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains(@"LIKE '%z\_' ESCAPE '\'", literalSql, StringComparison.Ordinal);
         }
 
-        [Fact]
-        public void Two_argument_like_disables_default_backslash_escape()
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Two_argument_like_disables_default_backslash_escape(
+            OpenGaussConnector.OpenGaussCompatibilityMode mode)
         {
-            using var context = new TestContext(OpenGaussConnector.OpenGaussCompatibilityMode.PG);
+            using var context = new TestContext(mode, viaCallback: true);
             var sql = context.Blogs
                 .Where(b => EF.Functions.Like(b.Name, "%a\\b%"))
                 .ToQueryString();
-            Assert.Contains(@"LIKE '%a\b%' ESCAPE ''", sql, StringComparison.Ordinal);
+            var escape = mode == OpenGaussConnector.OpenGaussCompatibilityMode.A ? "ESCAPE chr(1)" : @"ESCAPE ''";
+            Assert.Contains($@"LIKE '%a\b%' {escape}", sql, StringComparison.Ordinal);
         }
 
         [Theory]

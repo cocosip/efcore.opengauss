@@ -73,8 +73,13 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var offsetMapping = source.FindMapping(typeof(DateTimeOffset))!;
             var offsetParameter = offsetMapping.CreateParameter(command, "@dto", new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
             Assert.Equal("timestamp with time zone", Assert.IsType<OpenGaussParameter>(offsetParameter).DataTypeName);
-            Assert.Throws<InvalidCastException>(() =>
-                offsetMapping.CreateParameter(command, "@bad_offset", new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8))));
+            var normalizedOffset = offsetMapping.CreateParameter(
+                command,
+                "@offset",
+                new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8)));
+            Assert.Equal(
+                new DateTimeOffset(2026, 1, 1, 19, 4, 5, TimeSpan.Zero),
+                Assert.IsType<OpenGaussParameter>(normalizedOffset).Value);
         }
 
         [Fact]
@@ -107,7 +112,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var offset = source.FindMapping(typeof(DateTimeOffset))!;
             Assert.Equal("TIMESTAMPTZ '2026-01-02 03:04:05+00:00'",
                 offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)));
-            Assert.Throws<ArgumentException>(() =>
+            Assert.Equal("TIMESTAMPTZ '2026-01-01 19:04:05+00:00'",
                 offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8))));
         }
 

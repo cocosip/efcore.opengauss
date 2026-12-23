@@ -270,7 +270,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.NotNull(mappings.FindMapping("time without time zone"));
             Assert.NotNull(mappings.FindMapping("interval"));
 
-            Assert.Null(mappings.FindMapping("jsonb"));
+            Assert.NotNull(mappings.FindMapping("jsonb"));
             Assert.NotNull(mappings.FindMapping("integer[]"));
             Assert.Null(mappings.FindMapping("integer[][]"));
             Assert.Null(mappings.FindMapping("jsonb[]"));

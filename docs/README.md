@@ -1,15 +1,46 @@
 # efcore.opengauss Documentation
 
-Start with the [design document](efcore-opengauss-design.md) for architecture, version-branch policy, scope and engineering conventions.
+Start with the [root README](../README.md) for installation, quick start, the supported
+scope and the explicit "not implemented yet" list.
 
-| Document | Responsibility |
+| Topic | Document |
 | --- | --- |
-| [Repository Guidelines](repository-guidelines.md) | Source layout, provider/Connector boundary, SQL/type rules, testing and documentation conventions |
-| [Design Document](efcore-opengauss-design.md) | Architecture, branch/version rules, contracts, testing and release strategy |
-| [Feature Inventory](efcore-opengauss-feature-inventory.md) | Stable feature IDs, priorities, acceptance criteria and feature state |
-| [Development Progress](efcore-opengauss-development-progress.md) | Milestones, work breakdown, per-branch checklists, evidence and blockers |
-| [OpenGaussConnector ADO.NET Issues](opengauss-connector-issues.md) | Corrected connector findings, live conclusions and working-tree fixes from the connector review |
+| Package usage, options, provider behavior and mode differences | [Package guide](../src/OpenGauss.EntityFrameworkCore/README.md) |
+| Architecture, contracts, type mappings, testing and branch policy | [Design baseline](efcore-opengauss-design.md) |
+| Feature IDs, priorities, statuses, evidence profiles and deferred capability decisions | [Feature inventory](efcore-opengauss-feature-inventory.md) |
+| Current local results, release gates and remaining work | [Development progress](efcore-opengauss-development-progress.md) |
+| Source layout, provider/Connector boundary, testing and documentation rules | [Repository guidelines](repository-guidelines.md) |
+| Runnable feature and migration consoles | [Samples](../samples/README.md) |
 
-Repository collaboration rules for agents and contributors are in [AGENTS.md](../AGENTS.md).
+## Current EF10 status
 
-Baseline status (2026-12-22, v1.3): unified openGauss compatibility-mode scope (PG, A, B, C and D in one provider per EF Core branch). The EF Core 10 vertical slice on `efcore/10.0` builds against exact-pinned `OpenGaussConnector` 0.2.0, passes 816 offline tests with 2 documented skips (including selected official Relational model-builder families) and an expanded live provider/catalog/migration/transaction scenario (including database creator existing/missing/auth/network/permission/EnsureDeleted checks, Auto mode resolution/mismatch cleanup, pre-open/query/transaction and in-flight read/write cancellation, set-based DML predicates/rejection, graph many-to-many/orphan/mixed saves, check constraints, seeding hooks, diagnostics/interceptors, READ COMMITTED isolation, local `TransactionScope`, explicit sequence-backed keys and live retry) in PG/A/B/C/D on openGauss 7.0.0; the opt-in official query/store-backed specification families report 383 passed / 16 skipped / 0 failed per mode. It packs `Sharp.OpenGauss.EntityFrameworkCore` 10.0.0, runs the isolated package consumer offline and live (CRUD/transaction/migration) and isolated `dotnet ef` CLI (migrations/script/update/rollback/scaffold) in all five modes; the CI/CD workflow is written and locally syntax/pack validated, but Linux CI, remote GitHub Actions, full live acceptance, remaining P0 features and release gates are pending (`dev` is reserved for EF Core 11). Feature state and task checkboxes are updated in place and only with recorded evidence; see the maintenance rules and evidence in the progress document. Corrected Connector findings and CONN-ISSUE-09 are recorded in [opengauss-connector-issues.md](opengauss-connector-issues.md).
+- **Scope:** `efcore/10.0`, `net10.0`, openGauss 7.0.0 LTS single-node, compatibility
+  modes PG/A/B/C/D in one provider, `OpenGaussConnector` exact `[0.2.2]`.
+- **Local verification:** 849 offline tests passed (2 skips), official query specs
+  398 passed / 9 skipped / 0 failed per mode, live provider suite PG 224 passed,
+  A/B/C/D 210 passed / 2 skipped, plus package, CLI and sample checks.
+- **Feature state:** 64 Verified, 4 Implemented awaiting remote CI/tag evidence, 1 Not
+  started (release execution). EF Core 8/9 branches are reserved and not started.
+- **Not a full-parity claim:** the supported feature list and explicit missing-capability
+  decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
+  particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT (deferred at user
+  request while official tooling remains unstable), EF multiplexing and deployments or
+  compatibility modes outside the fixed scope remain deferred. EF10 includes JSON-backed
+  jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
+  scaffolder extension, EF bulk copy and automatic database/schema creation.
+- **What is left before release:** commit the working tree, choose the new package version,
+  obtain remote Linux/CI evidence, run the tag consumer and get explicit authorization for
+  push/tag/publish. See the [release gates](efcore-opengauss-development-progress.md).
+
+## Document ownership
+
+- **Design** owns lasting architecture, contracts, type mappings and branch policy. It does
+  not repeat per-run test results.
+- **Feature inventory** is the single source of truth for each feature's state and for the
+  explicit deferred/gap decisions.
+- **Development progress** owns current evidence, release gates and remaining work. Raw
+  logs stay under ignored `artifacts/`, never in a new status document.
+- **Repository guidelines** owns collaboration, coding and verification rules.
+
+All documents are in English, use repository-relative links and must not contain
+credentials or machine-specific paths. Update the owning document in place.

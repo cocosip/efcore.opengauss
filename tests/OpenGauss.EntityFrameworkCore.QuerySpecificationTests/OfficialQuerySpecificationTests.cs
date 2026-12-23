@@ -84,10 +84,11 @@ public sealed class AdHocAdvancedMappingsQueryTests(NonSharedFixture fixture)
                 () => base.Query_generates_correct_datetime2_parameter_definition(fractionalSeconds, postfix))
             : base.Query_generates_correct_datetime2_parameter_definition(fractionalSeconds, postfix);
 
-    [Theory(Skip = "openGauss/connector supports only zero-offset DateTimeOffset values for timestamp with time zone.")]
-    [InlineData(null, "")]
     public override Task Query_generates_correct_datetimeoffset_parameter_definition(int? fractionalSeconds, string postfix)
-        => base.Query_generates_correct_datetimeoffset_parameter_definition(fractionalSeconds, postfix);
+        => fractionalSeconds == 7
+            ? Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+                () => base.Query_generates_correct_datetimeoffset_parameter_definition(fractionalSeconds, postfix))
+            : base.Query_generates_correct_datetimeoffset_parameter_definition(fractionalSeconds, postfix);
 
     public override Task Query_generates_correct_timespan_parameter_definition(int? fractionalSeconds, string postfix)
         => fractionalSeconds == 7
@@ -184,13 +185,12 @@ public sealed class NonSharedPrimitiveCollectionsQueryTests(NonSharedFixture fix
 {
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
-    [Fact(Skip = "JSON-owned collections require a provider JSON store type, which this provider does not claim.")]
     public override Task Column_collection_inside_json_owned_entity()
         => base.Column_collection_inside_json_owned_entity();
 
-    [Fact(Skip = "openGauss/connector supports only zero-offset DateTimeOffset values for timestamp with time zone.")]
-    public override Task Array_of_DateTimeOffset()
-        => base.Array_of_DateTimeOffset();
+    [Fact(Skip = "Provider intentionally supports rectangular rank-2 arrays (MAP-07); the official test asserts multidimensional arrays are unsupported.")]
+    public override Task Multidimensional_array_is_not_supported()
+        => base.Multidimensional_array_is_not_supported();
 
     protected override DbContextOptionsBuilder SetParameterizedCollectionMode(
         DbContextOptionsBuilder optionsBuilder,
@@ -220,25 +220,18 @@ public sealed class OperatorsQueryTests(NonSharedFixture fixture)
         return ctx.SaveChangesAsync();
     }
 
-    [Fact(Skip = "OpenGaussConnector 0.2.0 decodes integer result columns incorrectly for multi-table nested-loop/cross joins in PG mode; direct connector reproduction is recorded in docs/opengauss-connector-issues.md.")]
     public override Task Bitwise_and_on_expression_with_like_and_null_check_being_compared_to_false()
         => base.Bitwise_and_on_expression_with_like_and_null_check_being_compared_to_false();
 
-    [Fact(Skip = "OpenGaussConnector 0.2.0 decodes integer/long result columns incorrectly for multi-table nested-loop/cross joins in PG mode; direct connector reproduction is recorded in docs/opengauss-connector-issues.md.")]
     public override Task Complex_predicate_with_bitwise_and_modulo_and_negation()
         => base.Complex_predicate_with_bitwise_and_modulo_and_negation();
 
-    [Fact(Skip = "OpenGaussConnector 0.2.0 decodes integer result columns incorrectly for multi-table nested-loop/cross joins in PG mode; direct connector reproduction is recorded in docs/opengauss-connector-issues.md.")]
     public override Task Or_on_two_nested_binaries_and_another_simple_comparison()
         => base.Or_on_two_nested_binaries_and_another_simple_comparison();
 
-    [Fact(Skip = "OpenGaussConnector 0.2.0 decodes long result columns incorrectly for multi-table nested-loop/cross joins in PG mode; direct connector reproduction is recorded in docs/opengauss-connector-issues.md.")]
     public override Task Projection_with_not_and_negation_on_integer()
         => base.Projection_with_not_and_negation_on_integer();
 
-    [Theory(Skip = "JSON scalar mapping is not supported by this provider.")]
-    [InlineData(false)]
-    [InlineData(true)]
     public override Task Concat_and_json_scalar(bool async)
         => base.Concat_and_json_scalar(async);
 }

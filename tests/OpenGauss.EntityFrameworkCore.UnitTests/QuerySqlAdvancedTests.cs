@@ -24,7 +24,43 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 .Select(p => ~(-(-(p.Id + 2))))
                 .ToQueryString();
 
-            Assert.Contains("~(-(-(", sql, StringComparison.Ordinal);
+            var binarySql = context.Posts
+                .Select(p => (~(-(-(p.Id + 2)))) % 3)
+                .ToQueryString();
+
+            if (mode == OpenGaussCompatibilityMode.B)
+            {
+                Assert.Contains("CAST((-1 - CAST(", sql, StringComparison.Ordinal);
+                Assert.Contains(") AS bigint)", sql, StringComparison.Ordinal);
+                Assert.DoesNotContain("~", sql, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains("~(-(-(", sql, StringComparison.Ordinal);
+                Assert.Contains("(~(-(-(", binarySql, StringComparison.Ordinal);
+            }
+        }
+
+        [Fact]
+        public void B_mode_integer_division_xor_and_not_use_signed_sql()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.B, viaCallback: true);
+
+            var sql = context.Posts
+                .Select(p => new
+                {
+                    Division = p.Id / 2,
+                    Xor = p.Id ^ 3,
+                    Not = ~p.Id
+                })
+                .ToQueryString();
+
+            Assert.Contains(") DIV (", sql, StringComparison.Ordinal);
+            Assert.Contains(") ^ (", sql, StringComparison.Ordinal);
+            Assert.Contains("CAST((-1 - CAST(", sql, StringComparison.Ordinal);
+            Assert.Contains(") AS bigint)", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain(" # ", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("~", sql, StringComparison.Ordinal);
         }
 
         [Theory]
@@ -233,21 +269,27 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                     .ToQueryString());
             Assert.Throws<InvalidOperationException>(
                 () => context.Blogs
-                    .Where(b => EF.Functions.Collate(b.Name, "C") == "seed")
-                    .ToQueryString());
-            Assert.Throws<InvalidOperationException>(
-                () => context.Blogs
                     .Where(b => b.Name.Normalize() == "seed")
                     .ToQueryString());
             Assert.Throws<InvalidOperationException>(
                 () => context.Blogs
                     .Where(b => new Dictionary<string, int>().ContainsKey(b.Name))
                     .ToQueryString());
-            Assert.Throws<InvalidOperationException>(
-                () => context.Blogs
-                    .GroupBy(b => new { Collated = EF.Functions.Collate(b.Name, "C"), b.Id })
-                    .Select(g => g.Key)
-                    .ToQueryString());
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Collate_translates_with_mode_quoted_identifier(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            var sql = context.Blogs
+                .Where(b => EF.Functions.Collate(b.Name, "C") == "seed")
+                .GroupBy(b => new { Collated = EF.Functions.Collate(b.Name, "C"), b.Id })
+                .Select(g => g.Key)
+                .ToQueryString();
+
+            Assert.Contains($"COLLATE {quote}C{quote}", sql, StringComparison.Ordinal);
         }
 
         [Fact]

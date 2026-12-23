@@ -1,4 +1,6 @@
 using System.Data;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -6,12 +8,18 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using OpenGaussConnector;
+using OpenGaussConnector.Types;
+using NodaTime;
 
 namespace OpenGauss.EntityFrameworkCore.Storage
 {
     internal sealed class OpenGaussTypeMappingSource : RelationalTypeMappingSource
     {
         private readonly OpenGaussCompatibilityMode _compatibilityMode;
+        private readonly bool _useNodaTime;
+        private readonly IReadOnlyDictionary<Type, string> _enumMappings;
+        private readonly IReadOnlyDictionary<Type, string> _compositeMappings;
+        private readonly IReadOnlyDictionary<Type, string> _domainMappings;
 
         private static readonly Regex TimestampPattern = new(
             @"^timestamp(?:\s*\(\s*(?<precision>\d+)\s*\))?(?:\s+(?<zone>with|without)\s+time\s+zone)?$",
@@ -40,10 +48,18 @@ namespace OpenGauss.EntityFrameworkCore.Storage
         public OpenGaussTypeMappingSource(
             TypeMappingSourceDependencies dependencies,
             RelationalTypeMappingSourceDependencies relationalDependencies,
-            OpenGaussCompatibilityMode compatibilityMode)
+            OpenGaussCompatibilityMode compatibilityMode,
+            bool useNodaTime,
+            IReadOnlyDictionary<Type, string> enumMappings,
+            IReadOnlyDictionary<Type, string> compositeMappings,
+            IReadOnlyDictionary<Type, string> domainMappings)
             : base(dependencies, relationalDependencies)
         {
             _compatibilityMode = compatibilityMode;
+            _useNodaTime = useNodaTime;
+            _enumMappings = enumMappings;
+            _compositeMappings = compositeMappings;
+            _domainMappings = domainMappings;
         }
 
         public override CoreTypeMapping? FindMapping(IProperty property)
@@ -73,6 +89,17 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             if (elementType is null)
             {
                 return null;
+            }
+
+            if (elementType.IsArray && elementType != typeof(byte[]))
+            {
+                var storeType = info.StoreTypeName?.Trim();
+                if (!string.IsNullOrEmpty(storeType) && storeType is not ("json" or "jsonb"))
+                {
+                    return null;
+                }
+
+                return new OpenGaussJaggedArrayTypeMapping(modelType, string.IsNullOrEmpty(storeType) ? "jsonb" : storeType);
             }
 
             var providerElement = Nullable.GetUnderlyingType(elementType) ?? elementType;
@@ -233,10 +260,68 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 return null;
             }
 
+            if (clrType is not null && storeBase is not null)
+            {
+                var configuredStore = mappingInfo.StoreTypeName?.Trim();
+                if (_enumMappings.TryGetValue(clrType, out var enumStore)
+                    && string.Equals(enumStore, configuredStore, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new OpenGaussUserTypeMapping(clrType, enumStore);
+                }
+
+                if (_compositeMappings.TryGetValue(clrType, out var compositeStore)
+                    && string.Equals(compositeStore, configuredStore, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new OpenGaussUserTypeMapping(clrType, compositeStore);
+                }
+
+                if (_domainMappings.Values.Any(domainStore =>
+                        string.Equals(domainStore, configuredStore, StringComparison.OrdinalIgnoreCase))
+                    && _domainMappings.TryGetValue(clrType, out var domainStore))
+                {
+                    return new OpenGaussUserTypeMapping(clrType, domainStore);
+                }
+            }
+
+            if (clrType == typeof(JsonTypePlaceholder)
+                && storeBase is null or "json" or "jsonb")
+            {
+                return new OpenGaussStructuralJsonTypeMapping(storeBase ?? "jsonb");
+            }
+
+            if (storeBase is "json" or "jsonb"
+                && (clrType == typeof(string) || clrType is null))
+            {
+                return new OpenGaussJsonStringTypeMapping(storeBase);
+            }
+
+            if (_useNodaTime && clrType is not null)
+            {
+                var nodaTimeMapping = CreateNodaTimeMapping(clrType, storeBase);
+                if (nodaTimeMapping is not null)
+                {
+                    return nodaTimeMapping;
+                }
+            }
+
+            if (clrType is { IsGenericType: true } rangeType
+                && rangeType.GetGenericTypeDefinition() == typeof(OpenGaussRange<>))
+            {
+                return CreateRangeMapping(rangeType, storeBase);
+            }
+
+            if (clrType is { IsArray: true } multidimensionalArrayType
+                && multidimensionalArrayType.GetArrayRank() == 2)
+            {
+                return CreateMultidimensionalArrayMapping(multidimensionalArrayType, storeBase);
+            }
+
             if (clrType is null && storeBase is not null && storeBase.EndsWith("[]", StringComparison.Ordinal))
             {
                 var elementStoreType = storeBase[..^2].Trim();
-                if (elementStoreType.Length == 0 || elementStoreType.EndsWith("[]", StringComparison.Ordinal))
+                if (elementStoreType.Length == 0
+                    || elementStoreType.EndsWith("[]", StringComparison.Ordinal)
+                    || elementStoreType is "json" or "jsonb")
                 {
                     return null;
                 }
@@ -423,6 +508,108 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 : clrType == typeof(ushort) || clrType == typeof(int)
                     ? "integer"
                     : "bigint";
+
+        private static OpenGaussRangeTypeMapping? CreateRangeMapping(Type clrType, string? storeBase)
+        {
+            var subtype = clrType.GetGenericArguments()[0];
+            return (subtype, storeBase) switch
+            {
+                (Type t, null) when t == typeof(int) => new OpenGaussRangeTypeMapping(clrType, "int4range"),
+                (Type t, null) when t == typeof(long) => new OpenGaussRangeTypeMapping(clrType, "int8range"),
+                (Type t, null) when t == typeof(decimal) => new OpenGaussRangeTypeMapping(clrType, "numrange"),
+                (Type t, null) when t == typeof(DateTime) => new OpenGaussRangeTypeMapping(clrType, "tsrange"),
+                (Type t, "int4range") when t == typeof(int) => new OpenGaussRangeTypeMapping(clrType, "int4range"),
+                (Type t, "int8range") when t == typeof(long) => new OpenGaussRangeTypeMapping(clrType, "int8range"),
+                (Type t, "numrange") when t == typeof(decimal) => new OpenGaussRangeTypeMapping(clrType, "numrange"),
+                (Type t, "daterange" or "tsrange" or "tstzrange") when t == typeof(DateTime)
+                    => new OpenGaussRangeTypeMapping(clrType, storeBase!),
+                _ => null
+            };
+        }
+
+        private RelationalTypeMapping? CreateMultidimensionalArrayMapping(Type arrayType, string? storeBase)
+        {
+            var elementType = arrayType.GetElementType()!;
+            if (elementType.IsArray || elementType == typeof(char))
+            {
+                return null;
+            }
+
+            if (FindMapping(elementType) is not RelationalTypeMapping elementMapping
+                || elementMapping.ClrType.IsArray)
+            {
+                return null;
+            }
+
+            var expectedStoreType = elementMapping.StoreType + "[]";
+            if (storeBase is not null && !string.Equals(storeBase, expectedStoreType, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            return new OpenGaussMultidimensionalArrayTypeMapping(arrayType, elementMapping);
+        }
+
+        private RelationalTypeMapping? CreateNodaTimeMapping(Type clrType, string? storeBase)
+        {
+            if (clrType == typeof(Instant))
+            {
+                return storeBase is null or "timestamp with time zone"
+                    ? OpenGaussNodaTimeTypeMapping.CreateInstant()
+                    : null;
+            }
+
+            if (clrType == typeof(LocalDateTime))
+            {
+                return storeBase is null or "timestamp without time zone"
+                    ? OpenGaussNodaTimeTypeMapping.CreateLocalDateTime()
+                    : null;
+            }
+
+            if (clrType == typeof(LocalDate))
+            {
+                if (_compatibilityMode == OpenGaussCompatibilityMode.A)
+                {
+                    return storeBase is null or "date" or "timestamp without time zone"
+                        ? OpenGaussNodaTimeTypeMapping.CreateLocalDateAsTimestamp()
+                        : null;
+                }
+
+                return storeBase is null or "date"
+                    ? OpenGaussNodaTimeTypeMapping.CreateLocalDate()
+                    : null;
+            }
+
+            if (clrType == typeof(LocalTime))
+            {
+                return storeBase is null or "time without time zone"
+                    ? OpenGaussNodaTimeTypeMapping.CreateLocalTime()
+                    : null;
+            }
+
+            if (clrType == typeof(OffsetTime))
+            {
+                return storeBase is null or "time with time zone"
+                    ? OpenGaussNodaTimeTypeMapping.CreateOffsetTime()
+                    : null;
+            }
+
+            if (clrType == typeof(OffsetDateTime) || clrType == typeof(ZonedDateTime))
+            {
+                return storeBase is null or "timestamp with time zone"
+                    ? OpenGaussNodaTimeTypeMapping.CreateTimestampTz(clrType)
+                    : null;
+            }
+
+            if (clrType == typeof(Duration) || clrType == typeof(Period))
+            {
+                return storeBase is null or "interval"
+                    ? OpenGaussNodaTimeTypeMapping.CreateInterval(clrType)
+                    : null;
+            }
+
+            return null;
+        }
 
         private static OpenGaussScalarTypeMapping CreateBoolean()
             => OpenGaussScalarTypeMapping.Create(
@@ -670,7 +857,10 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                     ? "timestamp with time zone"
                     : $"timestamp({precision}) with time zone",
                 dbType: null,
-                precision: precision);
+                precision: precision,
+                converter: new ValueConverter<DateTimeOffset, DateTimeOffset>(
+                    value => value.ToUniversalTime(),
+                    value => value));
         }
 
         private static OpenGaussScalarTypeMapping CreateTimestampTzOffset(int? precision)

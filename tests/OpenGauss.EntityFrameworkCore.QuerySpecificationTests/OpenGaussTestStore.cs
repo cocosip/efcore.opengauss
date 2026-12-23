@@ -31,7 +31,15 @@ internal sealed class OpenGaussTestStore : RelationalTestStore
     }
 
     public override DbContextOptionsBuilder AddProviderOptions(DbContextOptionsBuilder builder)
-        => builder.UseOpenGauss(ConnectionString, options => options.CompatibilityMode(Mode));
+    {
+        builder = builder.UseOpenGauss(ConnectionString, options => options.CompatibilityMode(Mode));
+        return string.Equals(
+            Environment.GetEnvironmentVariable("OPENGAUSS_QUERY_SPEC_LOG_SQL"),
+            "1",
+            StringComparison.Ordinal)
+            ? builder.LogTo(Console.WriteLine, Microsoft.Extensions.Logging.LogLevel.Information)
+            : builder;
+    }
 
     protected override async Task InitializeAsync(
         Func<DbContext> createContext,

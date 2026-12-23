@@ -4,6 +4,7 @@ using System.Data;
 using System.Data.Common;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Transactions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,9 @@ using Microsoft.EntityFrameworkCore.Scaffolding;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using OpenGaussConnector;
+using OpenGaussConnector.Types;
+using NodaTime;
+using OpenGauss.EntityFrameworkCore;
 using OpenGauss.EntityFrameworkCore.Design;
 
 var enabled = string.Equals(
@@ -66,8 +70,21 @@ try
                  "OpenGaussProviderLiveTypedItems",
                  "OpenGaussProviderLiveItems",
                  "OpenGaussProviderLiveMigrated",
-                 "OpenGaussProviderLiveSequenceItems",
-                 "OpenGaussProviderLiveSeedingItems",
+                 "OpenGaussProviderLiveSeeded",
+                "OpenGaussProviderLivePending",
+                "OpenGaussProviderLiveSequenceItems",
+                "OpenGaussProviderLiveHiLoItems",
+                "OpenGaussProviderLiveRangeItems",
+                "OpenGaussProviderLiveMatrixItems",
+                "OpenGaussProviderLiveNodaTimeItems",
+                "OpenGaussProviderLiveJsonPeople",
+                "OpenGaussProviderLiveJsonOrders",
+                "OpenGaussProviderLiveFunctionItems",
+                "live_sp_items",
+                "live_bulk_items",
+                "live_jagged_items",
+                "live_user_type_items",
+                "OpenGaussProviderLiveSeedingItems",
                  "OpenGaussProviderLiveGraphItemTags",
                  "OpenGaussProviderLiveGraphItems",
                  "OpenGaussProviderLiveGraphTags",
@@ -82,9 +99,25 @@ try
     }
 
     await using var sequenceCleanup = cleanupConnection.CreateCommand();
-    sequenceCleanup.CommandText = "DROP SEQUENCE IF EXISTS "
-        + quote + "gaussdb" + quote + "." + quote + "live_sequence_seq" + quote;
-    await sequenceCleanup.ExecuteNonQueryAsync();
+    foreach (var sequenceName in new[] { "live_sequence_seq", "live_hilo_seq" })
+    {
+        sequenceCleanup.CommandText = "DROP SEQUENCE IF EXISTS "
+            + quote + "gaussdb" + quote + "." + quote + sequenceName + quote;
+        await sequenceCleanup.ExecuteNonQueryAsync();
+    }
+
+    await using var procedureCleanup = cleanupConnection.CreateCommand();
+    foreach (var procedureName in new[] { "live_sp_insert_item", "live_sp_update_item", "live_sp_delete_item" })
+    {
+        procedureCleanup.CommandText = "DROP PROCEDURE IF EXISTS " + quote + "gaussdb" + quote + "." + quote + procedureName + quote;
+        await procedureCleanup.ExecuteNonQueryAsync();
+    }
+
+    foreach (var functionName in new[] { "live_sp_fn_insert", "live_sp_fn_update", "live_sp_fn_delete" })
+    {
+        procedureCleanup.CommandText = "DROP FUNCTION IF EXISTS " + quote + "gaussdb" + quote + "." + quote + functionName + quote;
+        await procedureCleanup.ExecuteNonQueryAsync();
+    }
 }
 finally
 {
@@ -107,19 +140,46 @@ await using var missingDatabaseContext = new LiveContext(
 var missingDatabaseCreator = missingDatabaseContext.GetService<IRelationalDatabaseCreator>();
 Require(!await missingDatabaseCreator.ExistsAsync(), "ExistsAsync returned true for a missing database.");
 Require(!await missingDatabaseContext.Database.CanConnectAsync(), "CanConnectAsync returned true for a missing database.");
-var missingDatabaseCreateRejected = false;
-try
+var createConnectionString = Environment.GetEnvironmentVariable("OPENGAUSS_TEST_CREATE_CONNECTION_STRING");
+if (!string.IsNullOrWhiteSpace(createConnectionString))
 {
-    await missingDatabaseContext.Database.EnsureCreatedAsync();
+    var createdBuilder = new OpenGaussConnectionStringBuilder(createConnectionString)
+    {
+        Database = missingDatabaseBuilder.Database
+    };
+    await using var createdContext = new LiveContext(
+        new DbContextOptionsBuilder<LiveContext>()
+            .UseOpenGauss(createdBuilder.ConnectionString, builder => builder.CompatibilityMode(mode))
+            .Options);
+    Require(await createdContext.Database.EnsureCreatedAsync(), "EnsureCreatedAsync did not create the missing database.");
+    Require(await createdContext.Database.CanConnectAsync(), "Created database was not reachable.");
+    Require(await createdContext.GetService<IRelationalDatabaseCreator>().HasTablesAsync(), "Created database did not create model tables/schemas.");
+    Require(await createdContext.Database.EnsureDeletedAsync(), "EnsureDeletedAsync did not drop the auto-created database.");
+    Console.WriteLine($"LIVE_AUTO_PROVISION_OK mode={mode} database=1 schema=1 tables=1 cleanup=1");
 }
-catch (NotSupportedException)
+else
 {
-    missingDatabaseCreateRejected = true;
+    Exception? missingCreateFailure = null;
+    var missingCreateSucceeded = false;
+    try
+    {
+        missingCreateSucceeded = await missingDatabaseContext.Database.EnsureCreatedAsync();
+    }
+    catch (Exception exception)
+    {
+        missingCreateFailure = exception;
+    }
+    Require(
+        missingCreateSucceeded || ContainsSqlState(missingCreateFailure!, "42501"),
+        "EnsureCreatedAsync on a missing database failed with an unexpected error.");
+    if (missingCreateSucceeded)
+    {
+        Require(await missingDatabaseContext.Database.EnsureDeletedAsync(), "EnsureDeletedAsync did not drop the missing-database test database.");
+    }
+    Require(
+        missingDatabaseContext.Database.GetDbConnection().State == ConnectionState.Closed,
+        "Missing database EnsureCreatedAsync left the connection open.");
 }
-Require(missingDatabaseCreateRejected, "EnsureCreatedAsync on a missing database did not fail with NotSupportedException.");
-Require(
-    missingDatabaseContext.Database.GetDbConnection().State == ConnectionState.Closed,
-    "Missing database EnsureCreatedAsync left the connection open.");
 
 var authDatabaseBuilder = new OpenGaussConnectionStringBuilder(connectionString)
 {
@@ -424,18 +484,15 @@ context.ChangeTracker.Clear();
 var afterConcurrency = await context.TypedItems.AsNoTracking().SingleAsync(e => e.Id == typed.Id);
 Require(afterConcurrency.Name == afterSet.Name, "Concurrency predicate ExecuteUpdate modified the row.");
 
-var unsupportedShapeRejected = false;
-try
-{
-    await context.TypedItems
-        .Where(e => e.Id == typed.Id)
-        .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.Name, e => EF.Functions.Collate(e.Name, "C")));
-}
-catch (InvalidOperationException)
-{
-    unsupportedShapeRejected = true;
-}
-Require(unsupportedShapeRejected, "ExecuteUpdate with unsupported Collate setter did not fail clearly.");
+var collateMatch = await context.TypedItems
+    .Where(e => EF.Functions.Collate(e.Name, "C") == afterConcurrency.Name)
+    .CountAsync();
+Require(collateMatch == 1, "Collate predicate did not match the exact name with the C collation.");
+var collatedUpdate = await context.TypedItems
+    .Where(e => e.Id == typed.Id)
+    .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.Name, e => EF.Functions.Collate(e.Name, "C")));
+Require(collatedUpdate == 1, "ExecuteUpdate with a Collate setter did not affect one row.");
+Console.WriteLine($"LIVE_COLLATE_OK mode={mode} filter=1 update=1");
 
 var nullNoteName = "null-note-" + Guid.NewGuid().ToString("N");
 var nullNote = new LiveTypedItem
@@ -764,6 +821,19 @@ Require(
     "Cleanup after in-flight write cancellation did not delete the marker row.");
 Console.WriteLine($"LIVE_CANCELLATION_OK mode={mode} preOpen=1 preQuery=1 inFlightRead=1 inFlightWrite=1 reusable=1");
 
+var placeholderValue = "param-" + Guid.NewGuid().ToString("N");
+var placeholderAlias = mode == OpenGaussCompatibilityMode.B ? "`Value`" : "\"Value\"";
+var placeholderQuery = FormattableStringFactory.Create(
+    "SELECT CONCAT('@lit', {0}, ':lit', '?lit', "
+        + "/* @comment :comment ? */ CAST('@' AS varchar(10)), CAST('?' AS varchar(10))) AS "
+        + placeholderAlias,
+    placeholderValue);
+var placeholderResult = await context.Database.SqlQuery<string>(placeholderQuery).SingleAsync();
+Require(
+    placeholderResult == "@lit" + placeholderValue + ":lit?lit@?",
+    "Parameter placeholders inside literals/comments/casts were treated as parameters.");
+Console.WriteLine($"LIVE_SQL_PLACEHOLDER_OK mode={mode} at=1 colon=1 question=1 comment=1 cast=1");
+
 var ambientOptions = new TransactionOptions
 {
     IsolationLevel = System.Transactions.IsolationLevel.ReadCommitted,
@@ -852,13 +922,94 @@ Require(
     && migrationScript.Contains("IF NOT EXISTS", StringComparison.Ordinal)
     && migrationScript.Contains("DO $EF$", StringComparison.Ordinal),
     "Idempotent migration script is missing expected openGauss guards or history SQL.");
-await migrator.MigrateAsync();
+await migrator.MigrateAsync("20261222000002_LiveSeedScenario");
 var migrated = new LiveMigratedItem { Name = "migrated-" + Guid.NewGuid().ToString("N") };
 migrationContext.Items.Add(migrated);
 await migrationContext.SaveChangesAsync();
 Require(migrated.Id > 0, "Migration-created serial key was not read back.");
 Require(await migrationContext.Items.CountAsync() == 1, "Migrated table round-trip mismatch.");
-Require(await HistoryCountAsync(migrationContext, quote) == 1, "Migration history did not record the applied migration.");
+Require(await HistoryCountAsync(migrationContext, quote) == 2, "Migration history did not record the applied migrations.");
+Require(
+    await migrationContext.SeededItems.AsNoTracking().CountAsync() == 1
+    && await migrationContext.SeededItems.AsNoTracking().SingleAsync() is { Id: 1, Name: "seed-v1" },
+    "InsertData did not create the initial seeded row.");
+await migrator.MigrateAsync("20261222000003_LiveSeedUpdate");
+Require(await HistoryCountAsync(migrationContext, quote) == 3, "Migration history did not record the seed update.");
+Require(
+    await migrationContext.SeededItems.AsNoTracking().SingleAsync() is { Id: 1, Name: "seed-v2" },
+    "UpdateData did not update the seeded row.");
+await migrator.MigrateAsync("20261222000003_LiveSeedUpdate");
+Require(
+    await HistoryCountAsync(migrationContext, quote) == 3
+    && await migrationContext.SeededItems.AsNoTracking().SingleAsync() is { Id: 1, Name: "seed-v2" },
+    "Reapplying the same migration target was not idempotent.");
+
+var lockOptions1 = new DbContextOptionsBuilder<LiveMigrationContext>()
+    .UseOpenGauss(connectionString, builder => builder
+        .CompatibilityMode(mode)
+        .MigrationsHistoryTable("__LiveMigrationsHistory"))
+    .Options;
+var lockOptions2 = new DbContextOptionsBuilder<LiveMigrationContext>()
+    .UseOpenGauss(connectionString, builder => builder
+        .CompatibilityMode(mode)
+        .MigrationsHistoryTable("__LiveMigrationsHistory"))
+    .Options;
+var lockOptions3 = new DbContextOptionsBuilder<LiveMigrationContext>()
+    .UseOpenGauss(connectionString, builder => builder
+        .CompatibilityMode(mode)
+        .MigrationsHistoryTable("__LiveMigrationsHistory"))
+    .Options;
+await using (var lockContext1 = new LiveMigrationContext(lockOptions1))
+await using (var lockContext2 = new LiveMigrationContext(lockOptions2))
+await using (var lockContext3 = new LiveMigrationContext(lockOptions3))
+{
+    await using var lockTransaction1 = await lockContext1.Database.BeginTransactionAsync();
+    var lockRepository1 = lockContext1.GetService<IHistoryRepository>();
+    await using var lock1 = await lockRepository1.AcquireDatabaseLockAsync();
+
+    await using var lockTransaction2 = await lockContext2.Database.BeginTransactionAsync();
+    var lockRepository2 = lockContext2.GetService<IHistoryRepository>();
+    var waitingLock = lockRepository2.AcquireDatabaseLockAsync();
+    await Task.Delay(500);
+    Require(!waitingLock.IsCompleted, "The second migration lock did not wait for the first transaction.");
+
+    await lockTransaction1.RollbackAsync();
+    await using (var lock2 = await waitingLock.WaitAsync(TimeSpan.FromSeconds(10)))
+    {
+        Require(lock2 is not null, "The waiting migration lock was not granted after rollback.");
+    }
+    await lockTransaction2.CommitAsync();
+
+    await using var lockTransaction3 = await lockContext3.Database.BeginTransactionAsync();
+    var lockRepository3 = lockContext3.GetService<IHistoryRepository>();
+    await using var lock3 = await lockRepository3.AcquireDatabaseLockAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    await lockTransaction3.RollbackAsync();
+
+    var lockErrorPropagated = false;
+    try
+    {
+        await using var lockTransaction4 = await lockContext3.Database.BeginTransactionAsync();
+        var lockRepository4 = lockContext3.GetService<IHistoryRepository>();
+        await using var lock4 = await lockRepository4.AcquireDatabaseLockAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        throw new InvalidOperationException("simulated lock holder failure");
+    }
+    catch (InvalidOperationException exception)
+        when (exception.Message == "simulated lock holder failure")
+    {
+        lockErrorPropagated = true;
+    }
+    Require(lockErrorPropagated, "The simulated transaction-scoped lock holder failure was not observed.");
+
+    await using var lockTransaction5 = await lockContext3.Database.BeginTransactionAsync();
+    var lockRepository5 = lockContext3.GetService<IHistoryRepository>();
+    await using var lock5 = await lockRepository5.AcquireDatabaseLockAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    await lockTransaction5.RollbackAsync();
+}
+Console.WriteLine("LIVE_MIGRATION_LOCK_OK mode=" + mode + " blocked=1 rollbackRelease=1 commitRelease=1 errorRelease=1");
+
+await migrator.MigrateAsync("20261222000004_LiveSeedDelete");
+Require(await HistoryCountAsync(migrationContext, quote) == 4, "Migration history did not record the seed delete.");
+Require(await migrationContext.SeededItems.AsNoTracking().CountAsync() == 0, "DeleteData did not remove the seeded row.");
 await migrator.MigrateAsync("0");
 Require(await HistoryCountAsync(migrationContext, quote) == 0, "Migration history did not record the rollback.");
 var tableDropped = false;
@@ -880,7 +1031,58 @@ await using (var checkCommand = migrationContext.Database.GetDbConnection().Crea
     }
 }
 Require(tableDropped, "Migration Down did not drop the migrated table.");
-Console.WriteLine($"LIVE_MIGRATION_OK mode={mode} applied=1 rolledBack=1");
+var seededTableDropped = false;
+await using (var checkCommand = migrationContext.Database.GetDbConnection().CreateCommand())
+{
+    await migrationContext.Database.OpenConnectionAsync();
+    try
+    {
+        checkCommand.CommandText = "SELECT 1 FROM " + quote + "OpenGaussProviderLiveSeeded" + quote;
+        await checkCommand.ExecuteScalarAsync();
+    }
+    catch (DbException)
+    {
+        seededTableDropped = true;
+    }
+    finally
+    {
+        await migrationContext.Database.CloseConnectionAsync();
+    }
+}
+Require(seededTableDropped, "Migration Down did not drop the seeded table.");
+
+var pendingOptions = new DbContextOptionsBuilder<LivePendingContext>()
+    .UseOpenGauss(connectionString, builder => builder
+        .CompatibilityMode(mode)
+        .MigrationsHistoryTable("__LiveMigrationsHistory"))
+    .Options;
+var changedPendingOptions = new DbContextOptionsBuilder<LivePendingChangedContext>()
+    .UseOpenGauss(connectionString, builder => builder
+        .CompatibilityMode(mode)
+        .MigrationsHistoryTable("__LiveMigrationsHistory"))
+    .ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.PendingModelChangesWarning))
+    .Options;
+await using (var pendingContext = new LivePendingContext(pendingOptions))
+await using (var changedPendingContext = new LivePendingChangedContext(changedPendingOptions))
+{
+    Require(!pendingContext.Database.HasPendingModelChanges(), "Matching pending-model snapshot reported differences.");
+    Require(changedPendingContext.Database.HasPendingModelChanges(), "Changed pending-model context did not report differences.");
+    var pendingRejected = false;
+    try
+    {
+        await changedPendingContext.GetService<IMigrator>().MigrateAsync();
+    }
+    catch (InvalidOperationException exception)
+        when (exception.Message.Contains("PendingModelChangesWarning", StringComparison.Ordinal))
+    {
+        pendingRejected = true;
+    }
+    Require(pendingRejected, "Migrate did not reject pending model changes.");
+    await pendingContext.GetService<IMigrator>().MigrateAsync();
+    Require(await pendingContext.Items.CountAsync() == 0, "Pending-model baseline migration did not apply.");
+}
+Console.WriteLine($"LIVE_MIGRATION_OK mode={mode} applied=4 rolledBack=4 insert=1 update=2 delete=1 idempotent=1");
+Console.WriteLine("LIVE_MIGRATION_PENDING_OK mode=" + mode + " clean=1 pendingRejected=1");
 
 var sequenceOptions = new DbContextOptionsBuilder<LiveSequenceContext>()
     .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
@@ -908,6 +1110,533 @@ await sequenceContext.SaveChangesAsync();
 Require(committed.Id > 0, "Sequence default did not assign a positive commit key.");
 Require(await sequenceContext.Items.CountAsync() == 1, "Sequence committed table count mismatch.");
 Console.WriteLine($"LIVE_SEQUENCE_OK mode={mode} explicit=1 rollback=1 commit=1");
+
+using (var dataSource = new OpenGaussDataSourceBuilder(connectionString).Build())
+{
+    var dataSourceOptions = new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(dataSource, builder => builder.CompatibilityMode(mode))
+        .Options;
+    await using (var dataSourceContext = new LiveContext(dataSourceOptions))
+    {
+        Require(await dataSourceContext.Items.CountAsync() >= 0,
+            "DataSource-backed context query failed.");
+        await using var transaction = await dataSourceContext.Database.BeginTransactionAsync();
+        await transaction.RollbackAsync();
+    }
+
+    await using var pooledProbe = dataSource.CreateConnection();
+    await pooledProbe.OpenAsync();
+    await using var probeCommand = pooledProbe.CreateCommand();
+    probeCommand.CommandText = "SELECT 1";
+    Require(Convert.ToInt32(await probeCommand.ExecuteScalarAsync()) == 1,
+        "Disposing a DataSource-backed context disposed or broke the caller-owned data source.");
+}
+Console.WriteLine($"LIVE_DATASOURCE_OK mode={mode} query=1 transaction=1 poolReusable=1");
+
+var hiLoOptions = new DbContextOptionsBuilder<LiveHiLoContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var hiLoContext = new LiveHiLoContext(hiLoOptions))
+{
+    await hiLoContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    var firstItems = new[]
+    {
+        new LiveHiLoItem { Name = "hilo-first-" + Guid.NewGuid().ToString("N") },
+        new LiveHiLoItem { Name = "hilo-second-" + Guid.NewGuid().ToString("N") }
+    };
+    hiLoContext.Items.AddRange(firstItems);
+    await hiLoContext.SaveChangesAsync();
+    Require(
+        firstItems[0].Id > 0 && firstItems[1].Id == firstItems[0].Id + 1,
+        "HiLo did not assign contiguous positive keys within a block.");
+
+    var rolledBackName = "hilo-rolled-back-" + Guid.NewGuid().ToString("N");
+    await using (var transaction = await hiLoContext.Database.BeginTransactionAsync())
+    {
+        var rolledBack = new LiveHiLoItem { Name = rolledBackName };
+        hiLoContext.Items.Add(rolledBack);
+        await hiLoContext.SaveChangesAsync();
+        Require(rolledBack.Id > 0, "HiLo did not assign a key before rollback.");
+        await transaction.RollbackAsync();
+    }
+    hiLoContext.ChangeTracker.Clear();
+    Require(
+        !await hiLoContext.Items.AnyAsync(item => item.Name == rolledBackName),
+        "HiLo transaction rollback left the row visible.");
+
+    await using var nextHiLoContext = new LiveHiLoContext(hiLoOptions);
+    var nextItem = new LiveHiLoItem { Name = "hilo-next-" + Guid.NewGuid().ToString("N") };
+    nextHiLoContext.Items.Add(nextItem);
+    await nextHiLoContext.SaveChangesAsync();
+    Require(
+        nextItem.Id > firstItems[1].Id,
+        "HiLo reused a key block after a different context allocated values.");
+
+    await using var parallelContext1 = new LiveHiLoContext(hiLoOptions);
+    await using var parallelContext2 = new LiveHiLoContext(hiLoOptions);
+    var parallelItem1 = new LiveHiLoItem { Name = "hilo-parallel-1-" + Guid.NewGuid().ToString("N") };
+    var parallelItem2 = new LiveHiLoItem { Name = "hilo-parallel-2-" + Guid.NewGuid().ToString("N") };
+    parallelContext1.Items.Add(parallelItem1);
+    parallelContext2.Items.Add(parallelItem2);
+    await Task.WhenAll(
+        parallelContext1.SaveChangesAsync(),
+        parallelContext2.SaveChangesAsync());
+    Require(
+        parallelItem1.Id > 0 && parallelItem2.Id > 0 && parallelItem1.Id != parallelItem2.Id,
+        "Concurrent HiLo contexts allocated duplicate keys.");
+}
+Console.WriteLine($"LIVE_HILO_OK mode={mode} block=10 contiguous=1 rollbackUnchanged=1 crossContext=1 concurrent=1");
+
+var rangeOptions = new DbContextOptionsBuilder<LiveRangeContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var rangeContext = new LiveRangeContext(rangeOptions))
+{
+    await rangeContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    var expectedIntRange = new OpenGaussRange<int>(1, true, 5, false);
+    var expectedLongRange = new OpenGaussRange<long>(10, true, 20, false);
+    var expectedDecimalRange = new OpenGaussRange<decimal>(1.5m, true, 5.5m, false);
+    var expectedDateRange = new OpenGaussRange<DateTime>(
+        new DateTime(2026, 1, 1), true, new DateTime(2026, 2, 1), false);
+    var expectedTimestampRange = new OpenGaussRange<DateTime>(
+        new DateTime(2026, 1, 1), true, new DateTime(2026, 2, 1), false);
+    var expectedTimestampTzRange = new OpenGaussRange<DateTime>(
+        new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), true,
+        new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc), false);
+    var rangeItem = new LiveRangeItem
+    {
+        IntRange = expectedIntRange,
+        LongRange = expectedLongRange,
+        DecimalRange = expectedDecimalRange,
+        DateRange = expectedDateRange,
+        TimestampRange = expectedTimestampRange,
+        TimestampTzRange = expectedTimestampTzRange,
+        OptionalIntRange = null
+    };
+    rangeContext.Items.Add(rangeItem);
+    await rangeContext.SaveChangesAsync();
+    var loadedRange = await rangeContext.Items.AsNoTracking().SingleAsync(item => item.Id == rangeItem.Id);
+    Require(
+        loadedRange.IntRange.Equals(expectedIntRange)
+        && loadedRange.LongRange.Equals(expectedLongRange)
+        && loadedRange.DecimalRange.Equals(expectedDecimalRange)
+        && loadedRange.DateRange.Equals(expectedDateRange)
+        && loadedRange.TimestampRange.Equals(expectedTimestampRange)
+        && loadedRange.TimestampTzRange.Equals(expectedTimestampTzRange)
+        && loadedRange.OptionalIntRange is null,
+        "Range round-trip did not preserve bounds, bounds inclusivity, subtype values or nullability.");
+
+    var rangeMatch = await rangeContext.Items
+        .CountAsync(item => item.IntRange == expectedIntRange && item.LongRange == expectedLongRange);
+    Require(rangeMatch == 1, "Range equality predicate did not match the saved row.");
+}
+Console.WriteLine($"LIVE_RANGE_OK mode={mode} int4=1 int8=1 num=1 date=1 timestamp=1 timestamptz=1 null=1 equality=1");
+
+foreach (var rewriteBatchedInserts in new[] { false, true })
+{
+    var batchConnectionString = new OpenGaussConnectionStringBuilder(connectionString)
+    {
+        ReWriteBatchedInserts = rewriteBatchedInserts
+    }.ConnectionString;
+    var batchOptions = new DbContextOptionsBuilder<LiveContext>()
+        .UseOpenGauss(batchConnectionString, builder => builder
+            .CompatibilityMode(mode)
+            .MaxBatchSize(1000))
+        .Options;
+    await using var batchContext = new LiveContext(batchOptions);
+    var batchNames = Enumerable.Range(0, 5)
+        .Select(index => $"batch-{rewriteBatchedInserts}-{index}-{Guid.NewGuid():N}")
+        .ToArray();
+    var batchItems = batchNames.Select(name => new LiveItem { Name = name }).ToArray();
+    batchContext.Items.AddRange(batchItems);
+    await batchContext.SaveChangesAsync();
+    Require(
+        batchItems.All(item => item.Id > 0),
+        "A batched SaveChanges did not read back all generated keys.");
+    var persistedBatchCount = await batchContext.Items.AsNoTracking()
+        .CountAsync(item => batchNames.Contains(item.Name));
+    Require(persistedBatchCount == 5, "A batched SaveChanges did not persist all rows.");
+    await batchContext.Items.Where(item => batchNames.Contains(item.Name)).ExecuteDeleteAsync();
+}
+Console.WriteLine($"LIVE_BATCH_OK mode={mode} maxBatchSize=1000 commands=5 rewriteFalse=1 rewriteTrue=1 generatedKeys=1 cleanup=1");
+
+var matrixOptions = new DbContextOptionsBuilder<LiveMatrixContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var matrixContext = new LiveMatrixContext(matrixOptions))
+{
+    await matrixContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    var numbers = new int[,] { { 1, 2 }, { 3, 4 } };
+    var names = new string?[,] { { "a", null }, { "c", "d" } };
+    var matrixItem = new LiveMatrixItem { Numbers = numbers, Names = names };
+    matrixContext.Items.Add(matrixItem);
+    await matrixContext.SaveChangesAsync();
+    var loadedMatrix = await matrixContext.Items.AsNoTracking().SingleAsync(item => item.Id == matrixItem.Id);
+    Require(
+        loadedMatrix.Numbers.Rank == 2
+        && loadedMatrix.Numbers.GetLength(0) == 2
+        && loadedMatrix.Numbers.GetLength(1) == 2
+        && loadedMatrix.Numbers[0, 0] == 1
+        && loadedMatrix.Numbers[1, 1] == 4
+        && loadedMatrix.Names[0, 0] == "a"
+        && loadedMatrix.Names[0, 1] is null
+        && loadedMatrix.Names[1, 0] == "c",
+        "Rectangular multidimensional array round-trip failed.");
+}
+Console.WriteLine($"LIVE_MATRIX_OK mode={mode} rank2=1 intArray=1 stringNullArray=1 roundTrip=1");
+
+var nodaOptions = new DbContextOptionsBuilder<LiveNodaTimeContext>()
+    .UseOpenGauss(connectionString, builder => builder
+        .CompatibilityMode(mode)
+        .UseNodaTime())
+    .Options;
+await using (var nodaContext = new LiveNodaTimeContext(nodaOptions))
+{
+    await nodaContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    var instant = NodaTime.Instant.FromUtc(2026, 1, 2, 3, 4, 5);
+    var localDate = new LocalDate(2026, 1, 2);
+    var localTime = new LocalTime(3, 4, 5);
+    var localDateTime = new LocalDateTime(2026, 1, 2, 3, 4, 5);
+    var offset = Offset.FromHours(2);
+    var offsetDateTime = new OffsetDateTime(localDateTime, offset);
+    var zonedDateTime = new ZonedDateTime(instant, DateTimeZone.ForOffset(offset));
+    var offsetTime = new OffsetTime(localTime, offset);
+    var nodaDuration = Duration.FromSeconds(90);
+    var nodaPeriod = Period.FromDays(2);
+    var nodaItem = new LiveNodaTimeItem
+    {
+        InstantValue = instant,
+        DateValue = localDate,
+        TimeValue = localTime,
+        LocalDateTimeValue = localDateTime,
+        OffsetDateTimeValue = offsetDateTime,
+        ZonedDateTimeValue = zonedDateTime,
+        OffsetTimeValue = offsetTime,
+        DurationValue = nodaDuration,
+        PeriodValue = nodaPeriod,
+        OptionalInstant = null
+    };
+    nodaContext.Items.Add(nodaItem);
+    await nodaContext.SaveChangesAsync();
+    var loadedNoda = await nodaContext.Items.AsNoTracking().SingleAsync(item => item.Id == nodaItem.Id);
+    Require(
+        loadedNoda.InstantValue == instant
+        && loadedNoda.DateValue == localDate
+        && loadedNoda.TimeValue == localTime
+        && loadedNoda.LocalDateTimeValue == localDateTime
+        && loadedNoda.OffsetDateTimeValue.ToInstant() == offsetDateTime.ToInstant()
+        && loadedNoda.ZonedDateTimeValue.ToInstant() == instant
+        && loadedNoda.OffsetTimeValue.TickOfDay == localTime.TickOfDay
+        && loadedNoda.OffsetTimeValue.Offset == offset
+        && loadedNoda.DurationValue == nodaDuration
+        && loadedNoda.PeriodValue == nodaPeriod
+        && loadedNoda.OptionalInstant is null,
+        "NodaTime scalar round-trip did not preserve values.");
+    var nodaMatch = await nodaContext.Items.AsNoTracking()
+        .CountAsync(item => item.Id == nodaItem.Id && item.DateValue == localDate && item.InstantValue == instant);
+    Require(nodaMatch == 1, "NodaTime equality predicate did not match the saved row.");
+}
+Console.WriteLine($"LIVE_NODATIME_OK mode={mode} instant=1 localDate=1 localTime=1 localDateTime=1 offsetDateTime=1 zonedDateTime=1 offsetTime=1 duration=1 period=1 null=1 equality=1");
+
+var jsonOptions = new DbContextOptionsBuilder<LiveJsonContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var jsonContext = new LiveJsonContext(jsonOptions))
+{
+    await jsonContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    var jsonPerson = new LiveJsonPerson
+    {
+        Name = "json-owner",
+        Profile = new LiveJsonProfile { Name = "Alice", Age = 30, Tags = ["alpha", "beta"] }
+    };
+    jsonContext.People.Add(jsonPerson);
+    await jsonContext.SaveChangesAsync();
+    var loadedJson = await jsonContext.People.AsNoTracking().SingleAsync(person => person.Id == jsonPerson.Id);
+    Require(
+        loadedJson.Name == "json-owner"
+        && loadedJson.Profile.Name == "Alice"
+        && loadedJson.Profile.Age == 30
+        && loadedJson.Profile.Tags.SequenceEqual(["alpha", "beta"]),
+        "JSON owned round-trip did not preserve values.");
+    var jsonMatch = await jsonContext.People.AsNoTracking().CountAsync(
+        person => person.Id == jsonPerson.Id
+            && person.Profile.Name == "Alice"
+            && person.Profile.Age == 30);
+    Require(jsonMatch == 1, "JSON owned path predicate did not match the saved row.");
+    var jsonTagMatch = await jsonContext.People.AsNoTracking().CountAsync(
+        person => person.Id == jsonPerson.Id && person.Profile.Tags.Contains("alpha"));
+    Require(jsonTagMatch == 1, "JSON owned primitive collection predicate did not match the saved row.");
+    jsonPerson.Profile.Age = 31;
+    await jsonContext.SaveChangesAsync();
+    var jsonUpdated = await jsonContext.People.AsNoTracking().CountAsync(
+        person => person.Id == jsonPerson.Id && person.Profile.Age == 31);
+    Require(jsonUpdated == 1, "JSON owned update was not persisted/queryable.");
+    jsonContext.People.Remove(jsonPerson);
+    await jsonContext.SaveChangesAsync();
+    Require(
+        !await jsonContext.People.AsNoTracking().AnyAsync(person => person.Id == jsonPerson.Id),
+        "JSON owned delete was not persisted.");
+}
+Console.WriteLine($"LIVE_JSON_OK mode={mode} ownedObject=1 primitiveCollection=1 roundTrip=1 pathPredicate=1 update=1 delete=1");
+
+var jsonCollectionOptions = new DbContextOptionsBuilder<LiveJsonContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var jsonCollectionContext = new LiveJsonContext(jsonCollectionOptions))
+{
+    var order = new LiveJsonOrder
+    {
+        Name = "json-order",
+        Lines = [new LiveJsonLine { Sku = "x", Quantity = 2 }, new LiveJsonLine { Sku = "y", Quantity = 1 }]
+    };
+    jsonCollectionContext.Orders.Add(order);
+    await jsonCollectionContext.SaveChangesAsync();
+    var loadedOrder = await jsonCollectionContext.Orders.AsNoTracking().SingleAsync(item => item.Id == order.Id);
+    Require(
+        loadedOrder.Name == "json-order"
+        && loadedOrder.Lines.Count == 2
+        && loadedOrder.Lines.Any(line => line.Sku == "x" && line.Quantity == 2)
+        && loadedOrder.Lines.Any(line => line.Sku == "y" && line.Quantity == 1),
+        "Owned JSON collection round-trip did not preserve lines.");
+    var lineMatch = await jsonCollectionContext.Orders.AsNoTracking().CountAsync(
+        item => item.Id == order.Id && item.Lines.Any(line => line.Sku == "x" && line.Quantity == 2));
+    Require(lineMatch == 1, "Owned JSON collection predicate did not match the saved row.");
+    order.Lines.Add(new LiveJsonLine { Sku = "z", Quantity = 3 });
+    await jsonCollectionContext.SaveChangesAsync();
+    var updatedOrder = await jsonCollectionContext.Orders.AsNoTracking().SingleAsync(item => item.Id == order.Id);
+    Require(updatedOrder.Lines.Count == 3 && updatedOrder.Lines.Any(line => line.Sku == "z"), "Owned JSON collection update was not persisted.");
+}
+Console.WriteLine($"LIVE_JSON_COLLECTION_OK mode={mode} ownsMany=1 roundTrip=1 anyPredicate=1 update=1");
+
+var functionOptions = new DbContextOptionsBuilder<LiveDbFunctionContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var functionContext = new LiveDbFunctionContext(functionOptions))
+{
+    await functionContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    await functionContext.Database.ExecuteSqlRawAsync(
+        "CREATE OR REPLACE FUNCTION gaussdb.live_add(integer, integer) RETURNS integer AS 'SELECT $1 + $2' LANGUAGE sql IMMUTABLE");
+    functionContext.Items.AddRange(
+        new LiveFunctionItem { Left = 1, Right = 2 },
+        new LiveFunctionItem { Left = 3, Right = 4 });
+    await functionContext.SaveChangesAsync();
+    var projectedSums = await functionContext.Items.AsNoTracking()
+        .OrderBy(item => item.Left)
+        .Select(item => LiveDbFunctions.Add(item.Left, item.Right))
+        .ToListAsync();
+    Require(projectedSums.SequenceEqual([3, 7]), "DbFunction projection did not return expected values.");
+    var functionMatch = await functionContext.Items.AsNoTracking().CountAsync(
+        item => LiveDbFunctions.Add(item.Left, item.Right) == 3);
+    Require(functionMatch == 1, "DbFunction predicate did not match the expected row.");
+}
+Console.WriteLine($"LIVE_DBFUNCTION_OK mode={mode} schemaFunction=1 projection=1 predicate=1 projectionValues=2");
+
+var storedProcedureOptions = new DbContextOptionsBuilder<LiveStoredProcedureContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var storedProcedureContext = new LiveStoredProcedureContext(storedProcedureOptions))
+{
+    await storedProcedureContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    if (mode == OpenGaussCompatibilityMode.B)
+    {
+        await storedProcedureContext.Database.ExecuteSqlRawAsync("""
+            CREATE OR REPLACE FUNCTION gaussdb.live_sp_fn_insert(p_name text) RETURNS integer AS $$
+            DECLARE v integer;
+            BEGIN
+                INSERT INTO gaussdb.live_sp_items(name) VALUES (p_name) RETURNING id INTO v;
+                RETURN v;
+            END;
+            $$ LANGUAGE plpgsql
+            """);
+        await storedProcedureContext.Database.ExecuteSqlRawAsync("""
+            CREATE OR REPLACE FUNCTION gaussdb.live_sp_fn_update(p_id integer, p_name text) RETURNS integer AS $$
+            DECLARE rc integer;
+            BEGIN
+                UPDATE gaussdb.live_sp_items SET name = p_name WHERE id = p_id;
+                GET DIAGNOSTICS rc = ROW_COUNT;
+                RETURN rc;
+            END;
+            $$ LANGUAGE plpgsql
+            """);
+        await storedProcedureContext.Database.ExecuteSqlRawAsync("""
+            CREATE OR REPLACE FUNCTION gaussdb.live_sp_fn_delete(p_id integer) RETURNS integer AS $$
+            DECLARE rc integer;
+            BEGIN
+                DELETE FROM gaussdb.live_sp_items WHERE id = p_id;
+                GET DIAGNOSTICS rc = ROW_COUNT;
+                RETURN rc;
+            END;
+            $$ LANGUAGE plpgsql
+            """);
+        await storedProcedureContext.Database.ExecuteSqlRawAsync(
+            "CREATE OR REPLACE PROCEDURE gaussdb.live_sp_insert_item(IN p_name text, OUT p_id integer) SELECT gaussdb.live_sp_fn_insert(p_name) AS p_id");
+        await storedProcedureContext.Database.ExecuteSqlRawAsync(
+            "CREATE OR REPLACE PROCEDURE gaussdb.live_sp_update_item(IN p_id integer, IN p_name text, OUT p_rows integer) SELECT gaussdb.live_sp_fn_update(p_id, p_name) AS p_rows");
+        await storedProcedureContext.Database.ExecuteSqlRawAsync(
+            "CREATE OR REPLACE PROCEDURE gaussdb.live_sp_delete_item(IN p_id integer, OUT p_rows integer) SELECT gaussdb.live_sp_fn_delete(p_id) AS p_rows");
+    }
+    else
+    {
+        await storedProcedureContext.Database.ExecuteSqlRawAsync("""
+            CREATE OR REPLACE PROCEDURE gaussdb.live_sp_insert_item(IN p_name text, OUT p_id integer)
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                INSERT INTO gaussdb.live_sp_items(name) VALUES (p_name) RETURNING id INTO p_id;
+            END;
+            $$
+            """);
+        await storedProcedureContext.Database.ExecuteSqlRawAsync("""
+            CREATE OR REPLACE PROCEDURE gaussdb.live_sp_update_item(IN p_id integer, IN p_name text, OUT p_rows integer)
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                UPDATE gaussdb.live_sp_items SET name = p_name WHERE id = p_id;
+                p_rows := 1;
+            END;
+            $$
+            """);
+        await storedProcedureContext.Database.ExecuteSqlRawAsync("""
+            CREATE OR REPLACE PROCEDURE gaussdb.live_sp_delete_item(IN p_id integer, OUT p_rows integer)
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                DELETE FROM gaussdb.live_sp_items WHERE id = p_id;
+                p_rows := 1;
+            END;
+            $$
+            """);
+    }
+
+    var inserted = new LiveStoredProcedureItem { Name = "inserted" };
+    storedProcedureContext.Items.Add(inserted);
+    await storedProcedureContext.SaveChangesAsync();
+    Require(inserted.Id > 0, "Stored procedure insert did not return the generated key.");
+    var tracked = await storedProcedureContext.Items.SingleAsync(item => item.Id == inserted.Id);
+    Require(tracked.Name == "inserted", "Stored procedure insert did not persist the row.");
+    tracked.Name = "updated";
+    await storedProcedureContext.SaveChangesAsync();
+    var updatedName = await storedProcedureContext.Items.AsNoTracking()
+        .Where(item => item.Id == inserted.Id).Select(item => item.Name).SingleAsync();
+    Require(updatedName == "updated", "Stored procedure update did not persist the row.");
+    storedProcedureContext.Items.Remove(tracked);
+    await storedProcedureContext.SaveChangesAsync();
+    Require(await storedProcedureContext.Items.CountAsync() == 0, "Stored procedure delete did not remove the row.");
+    var scaffoldCatalog = modelFactory.Create(
+        connectionString,
+        new DatabaseModelFactoryOptions(tables: ["gaussdb.live_sp_items"]));
+    Require(
+        scaffoldCatalog.Tables.Any(table => table.Schema == "gaussdb" && table.Name == "live_sp_items"),
+        "Scaffolding the table beside stored procedures failed.");
+    var scaffoldedRoutines = await OpenGaussStoredProcedureScaffolder.ReadAsync(connectionString, "gaussdb");
+    Require(
+        scaffoldedRoutines.Any(routine => routine.Name == "live_sp_insert_item"
+            && routine.Kind == "p"
+            && routine.Schema == "gaussdb"
+            && routine.Parameters.Count == 2),
+        "Stored-procedure scaffolder did not read the procedure signature.");
+    var scaffoldedCode = OpenGaussStoredProcedureScaffolder.GenerateModelCode(scaffoldedRoutines, "Live.Scaffold");
+    Require(
+        scaffoldedCode.Contains("live_sp_insert_item", StringComparison.Ordinal)
+        && scaffoldedCode.Contains("HasDbFunction", StringComparison.Ordinal),
+        "Stored-procedure scaffolder did not emit the expected mapping code.");
+}
+Console.WriteLine($"LIVE_STOREDPROCEDURE_OK mode={mode} insert=1 outputId=1 update=1 delete=1 rowsAffected=1 scaffoldTables=1 scaffoldRoutines=1");
+
+var bulkOptions = new DbContextOptionsBuilder<LiveBulkContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var bulkContext = new LiveBulkContext(bulkOptions))
+{
+    await bulkContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    var copied = await bulkContext.BulkCopyAsync(
+    [
+        new LiveBulkItem { Name = "bulk-a", Amount = 1 },
+        new LiveBulkItem { Name = "bulk-b", Amount = 2 },
+        new LiveBulkItem { Name = "bulk-c", Amount = 3 }
+    ]);
+    Require(copied == 3, "BulkCopyAsync did not report three copied rows.");
+    Require(await bulkContext.Items.CountAsync() == 3, "BulkCopyAsync did not persist rows.");
+    Require(await bulkContext.Items.SumAsync(item => item.Amount) == 6, "BulkCopyAsync values were not persisted.");
+    await using (var transaction = await bulkContext.Database.BeginTransactionAsync())
+    {
+        var rolledBack = await bulkContext.BulkCopyAsync([new LiveBulkItem { Name = "rollback", Amount = 99 }]);
+        Require(rolledBack == 1, "Transactional bulk copy did not copy one row.");
+        await transaction.RollbackAsync();
+    }
+    Require(await bulkContext.Items.CountAsync() == 3, "Rolled-back bulk copy remained visible.");
+}
+Console.WriteLine($"LIVE_BULKCOPY_OK mode={mode} copied=3 values=1 transactionRollback=1");
+
+var jaggedOptions = new DbContextOptionsBuilder<LiveJaggedContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode))
+    .Options;
+await using (var jaggedContext = new LiveJaggedContext(jaggedOptions))
+{
+    await jaggedContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    var item = new LiveJaggedItem { Name = "jagged", Values = [[1, 2], [3], []] };
+    jaggedContext.Items.Add(item);
+    await jaggedContext.SaveChangesAsync();
+    var loaded = await jaggedContext.Items.AsNoTracking().SingleAsync();
+    Require(
+        loaded.Values.Length == 3
+        && loaded.Values[0].SequenceEqual([1, 2])
+        && loaded.Values[1].SequenceEqual([3])
+        && loaded.Values[2].Length == 0,
+        "Jagged array round-trip did not preserve shape and values.");
+    jaggedContext.ChangeTracker.Clear();
+    loaded.Values = [[9], [8, 7, 6]];
+    jaggedContext.Items.Update(loaded);
+    await jaggedContext.SaveChangesAsync();
+    var updated = await jaggedContext.Items.AsNoTracking().SingleAsync();
+    Require(
+        updated.Values.Length == 2
+        && updated.Values[0].SequenceEqual([9])
+        && updated.Values[1].SequenceEqual([8, 7, 6]),
+        "Jagged array update did not persist.");
+}
+Console.WriteLine($"LIVE_JAGGED_OK mode={mode} ragged=1 emptyInner=1 roundTrip=1 update=1");
+
+var userTypeOptions = new DbContextOptionsBuilder<LiveUserTypeContext>()
+    .UseOpenGauss(connectionString, builder => builder.CompatibilityMode(mode)
+        .MapEnum<LiveMood>("gaussdb.live_mood")
+        .MapComposite<LivePair>("gaussdb.live_pair")
+        .MapDomain<int>("gaussdb.live_positive"))
+    .Options;
+await using (var typeSetup = new OpenGaussConnection(connectionString))
+{
+    await typeSetup.OpenAsync();
+    foreach (var sql in new[]
+             {
+                 "DROP TYPE IF EXISTS gaussdb.live_mood CASCADE",
+                 "DROP TYPE IF EXISTS gaussdb.live_pair CASCADE",
+                 "DROP TYPE IF EXISTS gaussdb.live_positive CASCADE",
+                 "CREATE TYPE gaussdb.live_mood AS ENUM ('happy', 'sad')",
+                 "CREATE DOMAIN gaussdb.live_positive AS integer CHECK (VALUE > 0)",
+                 "CREATE TYPE gaussdb.live_pair AS (a integer, b text)"
+             })
+    {
+        await using var command = typeSetup.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+}
+await using (var userTypeContext = new LiveUserTypeContext(userTypeOptions))
+{
+    await userTypeContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    userTypeContext.Items.Add(new LiveUserTypeItem
+    {
+        Mood = LiveMood.Happy,
+        Score = 7,
+        Pair = new LivePair { A = 3, B = "x" }
+    });
+    await userTypeContext.SaveChangesAsync();
+    var loaded = await userTypeContext.Items.AsNoTracking().SingleAsync();
+    Require(
+        loaded.Mood == LiveMood.Happy
+        && loaded.Score == 7
+        && loaded.Pair.A == 3
+        && loaded.Pair.B == "x",
+        "Native enum/composite/domain round-trip failed.");
+}
+Console.WriteLine($"LIVE_USERTYPES_OK mode={mode} enum=1 composite=1 domain=1 roundTrip=1");
 
 var defaultLogs = new List<string>();
 var defaultLogOptions = new DbContextOptionsBuilder<LiveContext>()
@@ -1119,6 +1848,65 @@ await using (var retryContext = new LiveContext(retryOptions))
     Require(retryCount >= 0, "Retried live query returned an invalid count.");
     Console.WriteLine(
         $"LIVE_RETRY_OK mode={mode} attempts={retryInterceptor.Attempts} retried=1");
+
+    var retryApplicationName = "eflive_retry_" + Guid.NewGuid().ToString("N");
+    var realFaultAttempts = 0;
+    var realFaultStrategy = retryContext.Database.CreateExecutionStrategy();
+    var realFaultResult = await realFaultStrategy.ExecuteAsync(async () =>
+    {
+        realFaultAttempts++;
+        if (realFaultAttempts == 1)
+        {
+            var targetConnection = retryContext.Database.GetDbConnection();
+            if (targetConnection.State != ConnectionState.Open)
+            {
+                await targetConnection.OpenAsync();
+            }
+            await using (var setApplication = targetConnection.CreateCommand())
+            {
+                setApplication.CommandText = $"SET application_name = '{retryApplicationName}'";
+                await setApplication.ExecuteNonQueryAsync();
+            }
+            long threadId;
+            await using (var backendCommand = targetConnection.CreateCommand())
+            {
+                backendCommand.CommandText = "SELECT pg_backend_pid()";
+                threadId = Convert.ToInt64(await backendCommand.ExecuteScalarAsync());
+            }
+            await using var killer = new OpenGaussConnection(connectionString);
+            await killer.OpenAsync();
+            long sessionId;
+            await using (var sessionCommand = killer.CreateCommand())
+            {
+                sessionCommand.CommandText =
+                    "SELECT sessionid FROM pg_stat_activity WHERE application_name = '" + retryApplicationName + "'";
+                sessionId = Convert.ToInt64(await sessionCommand.ExecuteScalarAsync());
+            }
+            var killTask = Task.Run(async () =>
+            {
+                await Task.Delay(250);
+                await using var terminate = killer.CreateCommand();
+                terminate.CommandText = $"SELECT pg_terminate_session({threadId}, {sessionId})";
+                await terminate.ExecuteScalarAsync();
+            });
+            try
+            {
+                return await retryContext.Database.ExecuteSqlRawAsync("SELECT pg_sleep(2)");
+            }
+            finally
+            {
+                await killTask;
+            }
+        }
+
+        return await retryContext.Items.CountAsync();
+    });
+    Require(
+        realFaultAttempts == 2,
+        "Retrying execution strategy did not retry a real server-side termination exactly once.");
+    Require(realFaultResult >= 0, "Real server-termination retry returned an invalid result.");
+    Console.WriteLine(
+        $"LIVE_RETRY_SERVER_OK mode={mode} attempts={realFaultAttempts} sqlstate=57P01 retried=1");
 }
 
 var permissionConnectionString = Environment.GetEnvironmentVariable("OPENGAUSS_TEST_PERMISSION_CONNECTION_STRING");
@@ -1320,6 +2108,304 @@ public sealed class LiveSequenceItem
     public string Name { get; set; } = string.Empty;
 }
 
+public sealed class LiveHiLoContext(DbContextOptions<LiveHiLoContext> options) : DbContext(options)
+{
+    public DbSet<LiveHiLoItem> Items => Set<LiveHiLoItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveHiLoItem>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveHiLoItems", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).UseHiLo("live_hilo_seq", "gaussdb");
+            entity.Property(item => item.Name).HasMaxLength(120);
+        });
+    }
+}
+
+public sealed class LiveHiLoItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class LiveRangeContext(DbContextOptions<LiveRangeContext> options) : DbContext(options)
+{
+    public DbSet<LiveRangeItem> Items => Set<LiveRangeItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveRangeItem>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveRangeItems", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedOnAdd();
+            entity.Property(item => item.DateRange).HasColumnType("daterange");
+            entity.Property(item => item.TimestampRange).HasColumnType("tsrange");
+            entity.Property(item => item.TimestampTzRange).HasColumnType("tstzrange");
+        });
+    }
+}
+
+public sealed class LiveRangeItem
+{
+    public int Id { get; set; }
+    public OpenGaussRange<int> IntRange { get; set; }
+    public OpenGaussRange<long> LongRange { get; set; }
+    public OpenGaussRange<decimal> DecimalRange { get; set; }
+    public OpenGaussRange<DateTime> DateRange { get; set; }
+    public OpenGaussRange<DateTime> TimestampRange { get; set; }
+    public OpenGaussRange<DateTime> TimestampTzRange { get; set; }
+    public OpenGaussRange<int>? OptionalIntRange { get; set; }
+}
+
+public sealed class LiveMatrixContext(DbContextOptions<LiveMatrixContext> options) : DbContext(options)
+{
+    public DbSet<LiveMatrixItem> Items => Set<LiveMatrixItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveMatrixItem>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveMatrixItems", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedOnAdd();
+        });
+    }
+}
+
+public sealed class LiveMatrixItem
+{
+    public int Id { get; set; }
+    public int[,] Numbers { get; set; } = new int[0, 0];
+    public string?[,] Names { get; set; } = new string?[0, 0];
+}
+
+public sealed class LiveNodaTimeContext(DbContextOptions<LiveNodaTimeContext> options) : DbContext(options)
+{
+    public DbSet<LiveNodaTimeItem> Items => Set<LiveNodaTimeItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveNodaTimeItem>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveNodaTimeItems", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedOnAdd();
+        });
+    }
+}
+
+public sealed class LiveNodaTimeItem
+{
+    public int Id { get; set; }
+    public Instant InstantValue { get; set; }
+    public LocalDate DateValue { get; set; }
+    public LocalTime TimeValue { get; set; }
+    public LocalDateTime LocalDateTimeValue { get; set; }
+    public OffsetDateTime OffsetDateTimeValue { get; set; }
+    public ZonedDateTime ZonedDateTimeValue { get; set; }
+    public OffsetTime OffsetTimeValue { get; set; }
+    public Duration DurationValue { get; set; }
+    public Period PeriodValue { get; set; } = Period.Zero;
+    public Instant? OptionalInstant { get; set; }
+}
+
+public sealed class LiveJsonContext(DbContextOptions<LiveJsonContext> options) : DbContext(options)
+{
+    public DbSet<LiveJsonPerson> People => Set<LiveJsonPerson>();
+    public DbSet<LiveJsonOrder> Orders => Set<LiveJsonOrder>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveJsonPerson>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveJsonPeople", "gaussdb");
+            entity.HasKey(person => person.Id);
+            entity.Property(person => person.Id).ValueGeneratedOnAdd();
+            entity.OwnsOne(person => person.Profile, profile => profile.ToJson());
+        });
+        modelBuilder.Entity<LiveJsonOrder>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveJsonOrders", "gaussdb");
+            entity.HasKey(order => order.Id);
+            entity.Property(order => order.Id).ValueGeneratedOnAdd();
+            entity.OwnsMany(order => order.Lines, lines => lines.ToJson());
+        });
+    }
+}
+
+public sealed class LiveJsonPerson
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public LiveJsonProfile Profile { get; set; } = new();
+}
+
+public sealed class LiveJsonProfile
+{
+    public string Name { get; set; } = string.Empty;
+    public int Age { get; set; }
+    public List<string> Tags { get; set; } = [];
+}
+
+public sealed class LiveJsonOrder
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<LiveJsonLine> Lines { get; set; } = [];
+}
+
+public sealed class LiveJsonLine
+{
+    public string Sku { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+}
+
+public sealed class LiveDbFunctionContext(DbContextOptions<LiveDbFunctionContext> options) : DbContext(options)
+{
+    public DbSet<LiveFunctionItem> Items => Set<LiveFunctionItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveFunctionItem>(entity =>
+        {
+            entity.ToTable("OpenGaussProviderLiveFunctionItems", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedOnAdd();
+        });
+        modelBuilder.HasDbFunction(typeof(LiveDbFunctions).GetMethod(nameof(LiveDbFunctions.Add))!)
+            .HasName("live_add")
+            .HasSchema("gaussdb");
+    }
+}
+
+public static class LiveDbFunctions
+{
+    public static int Add(int left, int right)
+        => throw new NotSupportedException("Translated by EF Core.");
+}
+
+public sealed class LiveFunctionItem
+{
+    public int Id { get; set; }
+    public int Left { get; set; }
+    public int Right { get; set; }
+}
+
+public sealed class LiveStoredProcedureContext(DbContextOptions<LiveStoredProcedureContext> options) : DbContext(options)
+{
+    public DbSet<LiveStoredProcedureItem> Items => Set<LiveStoredProcedureItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LiveStoredProcedureItem>(entity =>
+        {
+            entity.ToTable("live_sp_items", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(item => item.Name).HasColumnName("name");
+            entity.InsertUsingStoredProcedure("live_sp_insert_item", "gaussdb", sp => sp
+                .HasParameter(item => item.Name, p => p.HasName("p_name"))
+                .HasParameter(item => item.Id, p => p.HasName("p_id").IsOutput()));
+            entity.UpdateUsingStoredProcedure("live_sp_update_item", "gaussdb", sp => sp
+                .HasOriginalValueParameter(item => item.Id, p => p.HasName("p_id"))
+                .HasParameter(item => item.Name, p => p.HasName("p_name"))
+                .HasRowsAffectedParameter(p => p.HasName("p_rows")));
+            entity.DeleteUsingStoredProcedure("live_sp_delete_item", "gaussdb", sp => sp
+                .HasOriginalValueParameter(item => item.Id, p => p.HasName("p_id"))
+                .HasRowsAffectedParameter(p => p.HasName("p_rows")));
+        });
+    }
+}
+
+public sealed class LiveStoredProcedureItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class LiveBulkContext(DbContextOptions<LiveBulkContext> options) : DbContext(options)
+{
+    public DbSet<LiveBulkItem> Items => Set<LiveBulkItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<LiveBulkItem>(entity =>
+        {
+            entity.ToTable("live_bulk_items", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(item => item.Name).HasColumnName("name");
+            entity.Property(item => item.Amount).HasColumnName("amount");
+        });
+}
+
+public sealed class LiveBulkItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public int Amount { get; set; }
+}
+
+public sealed class LiveJaggedContext(DbContextOptions<LiveJaggedContext> options) : DbContext(options)
+{
+    public DbSet<LiveJaggedItem> Items => Set<LiveJaggedItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<LiveJaggedItem>(entity =>
+        {
+            entity.ToTable("live_jagged_items", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(item => item.Name).HasColumnName("name");
+            entity.Property(item => item.Values).HasColumnName("values");
+        });
+}
+
+public sealed class LiveJaggedItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public int[][] Values { get; set; } = [];
+}
+
+public enum LiveMood
+{
+    Happy,
+    Sad
+}
+
+public sealed class LivePair
+{
+    public int A { get; set; }
+    public string B { get; set; } = string.Empty;
+}
+
+public sealed class LiveUserTypeContext(DbContextOptions<LiveUserTypeContext> options) : DbContext(options)
+{
+    public DbSet<LiveUserTypeItem> Items => Set<LiveUserTypeItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<LiveUserTypeItem>(entity =>
+        {
+            entity.ToTable("live_user_type_items", "gaussdb");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(item => item.Mood).HasColumnName("mood").HasColumnType("gaussdb.live_mood");
+            entity.Property(item => item.Score).HasColumnName("score").HasColumnType("gaussdb.live_positive");
+            entity.Property(item => item.Pair).HasColumnName("pair").HasColumnType("gaussdb.live_pair");
+        });
+}
+
+public sealed class LiveUserTypeItem
+{
+    public int Id { get; set; }
+    public LiveMood Mood { get; set; }
+    public int Score { get; set; }
+    public LivePair Pair { get; set; } = new();
+}
+
 public sealed class SeedingContext(DbContextOptions<SeedingContext> options) : DbContext(options)
 {
     public DbSet<SeededItem> SeedItems => Set<SeededItem>();
@@ -1500,6 +2586,7 @@ public sealed class LiveMigratedItem
 public sealed class LiveMigrationContext(DbContextOptions<LiveMigrationContext> options) : DbContext(options)
 {
     public DbSet<LiveMigratedItem> Items => Set<LiveMigratedItem>();
+    public DbSet<LiveSeededItem> SeededItems => Set<LiveSeededItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -1507,11 +2594,23 @@ public sealed class LiveMigrationContext(DbContextOptions<LiveMigrationContext> 
             .ToTable("OpenGaussProviderLiveMigrated")
             .Property(item => item.Name)
             .HasMaxLength(120);
+        modelBuilder.Entity<LiveSeededItem>()
+            .ToTable("OpenGaussProviderLiveSeeded")
+            .HasKey(item => item.Id);
+        modelBuilder.Entity<LiveSeededItem>()
+            .Property(item => item.Name)
+            .HasMaxLength(120);
     }
 }
 
+public sealed class LiveSeededItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
 [DbContext(typeof(LiveMigrationContext))]
-[Migration("20261222_01_LiveMigrationScenario")]
+[Migration("20261222000001_LiveMigrationScenario")]
 public sealed class LiveMigrationScenario : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -1529,4 +2628,178 @@ public sealed class LiveMigrationScenario : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
         => migrationBuilder.DropTable(name: "OpenGaussProviderLiveMigrated");
+}
+
+[DbContext(typeof(LiveMigrationContext))]
+[Migration("20261222000002_LiveSeedScenario")]
+public sealed class LiveSeedScenario : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.CreateTable(
+            name: "OpenGaussProviderLiveSeeded",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "integer", nullable: false),
+                Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false)
+            },
+            constraints: table => table.PrimaryKey(
+                name: "PK_OpenGaussProviderLiveSeeded",
+                columns: key => key.Id));
+        migrationBuilder.InsertData(
+            table: "OpenGaussProviderLiveSeeded",
+            columns: ["Id", "Name"],
+            columnTypes: ["integer", "character varying(120)"],
+            values: [1, "seed-v1"]);
+    }
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+        => migrationBuilder.DropTable(name: "OpenGaussProviderLiveSeeded");
+}
+
+[DbContext(typeof(LiveMigrationContext))]
+[Migration("20261222000003_LiveSeedUpdate")]
+public sealed class LiveSeedUpdate : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+        => migrationBuilder.UpdateData(
+            table: "OpenGaussProviderLiveSeeded",
+            keyColumns: ["Id"],
+            keyColumnTypes: ["integer"],
+            keyValues: [1],
+            columns: ["Name"],
+            columnTypes: ["character varying(120)"],
+            values: ["seed-v2"]);
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+        => migrationBuilder.UpdateData(
+            table: "OpenGaussProviderLiveSeeded",
+            keyColumns: ["Id"],
+            keyColumnTypes: ["integer"],
+            keyValues: [1],
+            columns: ["Name"],
+            columnTypes: ["character varying(120)"],
+            values: ["seed-v1"]);
+}
+
+[DbContext(typeof(LiveMigrationContext))]
+[Migration("20261222000004_LiveSeedDelete")]
+public sealed class LiveSeedDelete : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+        => migrationBuilder.DeleteData(
+            table: "OpenGaussProviderLiveSeeded",
+            keyColumn: "Id",
+            keyColumnType: "integer",
+            keyValue: 1);
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+        => migrationBuilder.InsertData(
+            table: "OpenGaussProviderLiveSeeded",
+            columns: ["Id", "Name"],
+            columnTypes: ["integer", "character varying(120)"],
+            values: [1, "seed-v2"]);
+}
+
+public sealed class LivePendingItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Extra { get; set; }
+}
+
+public sealed class LivePendingContext(DbContextOptions<LivePendingContext> options) : DbContext(options)
+{
+    public DbSet<LivePendingItem> Items => Set<LivePendingItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LivePendingItem>().ToTable("OpenGaussProviderLivePending").HasKey(item => item.Id);
+        modelBuilder.Entity<LivePendingItem>().Property(item => item.Id).ValueGeneratedNever();
+        modelBuilder.Entity<LivePendingItem>().Property(item => item.Name).HasMaxLength(120).IsRequired();
+        modelBuilder.Entity<LivePendingItem>().Ignore(item => item.Extra);
+    }
+}
+
+public sealed class LivePendingChangedContext(DbContextOptions<LivePendingChangedContext> options) : DbContext(options)
+{
+    public DbSet<LivePendingItem> Items => Set<LivePendingItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LivePendingItem>().ToTable("OpenGaussProviderLivePending").HasKey(item => item.Id);
+        modelBuilder.Entity<LivePendingItem>().Property(item => item.Id).ValueGeneratedNever();
+        modelBuilder.Entity<LivePendingItem>().Property(item => item.Name).HasMaxLength(120).IsRequired();
+        modelBuilder.Entity<LivePendingItem>().Property(item => item.Extra).HasMaxLength(10);
+    }
+}
+
+[DbContext(typeof(LivePendingContext))]
+[Migration("20261222000005_LivePendingContext")]
+public sealed class LivePendingContextMigration : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+        => migrationBuilder.CreateTable(
+            name: "OpenGaussProviderLivePending",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "integer", nullable: false),
+                Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false)
+            },
+            constraints: table => table.PrimaryKey(
+                name: "PK_OpenGaussProviderLivePending",
+                columns: key => key.Id));
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+        => migrationBuilder.DropTable(name: "OpenGaussProviderLivePending");
+}
+
+[DbContext(typeof(LivePendingContext))]
+public sealed class LivePendingModelSnapshot : ModelSnapshot
+{
+    protected override void BuildModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity("LivePendingItem", entity =>
+        {
+            entity.Property<int>("Id").HasColumnType("integer").ValueGeneratedNever();
+            entity.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+            entity.HasKey("Id");
+            entity.ToTable("OpenGaussProviderLivePending", (string?)null);
+        });
+    }
+}
+
+[DbContext(typeof(LivePendingChangedContext))]
+[Migration("20261222000006_LivePendingChangedContext")]
+public sealed class LivePendingChangedContextMigration : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+        => migrationBuilder.CreateTable(
+            name: "OpenGaussProviderLivePending",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "integer", nullable: false),
+                Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false)
+            },
+            constraints: table => table.PrimaryKey(
+                name: "PK_OpenGaussProviderLivePending",
+                columns: key => key.Id));
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+        => migrationBuilder.DropTable(name: "OpenGaussProviderLivePending");
+}
+
+[DbContext(typeof(LivePendingChangedContext))]
+public sealed class LivePendingChangedModelSnapshot : ModelSnapshot
+{
+    protected override void BuildModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity("LivePendingItem", entity =>
+        {
+            entity.Property<int>("Id").HasColumnType("integer").ValueGeneratedNever();
+            entity.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+            entity.HasKey("Id");
+            entity.ToTable("OpenGaussProviderLivePending", (string?)null);
+        });
+    }
 }

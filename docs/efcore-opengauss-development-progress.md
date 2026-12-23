@@ -1,248 +1,236 @@
 # efcore.opengauss Development Progress
 
+Current EF Core 10 status, release gates and evidence. Feature definitions, stable IDs,
+states and the complete deferred-capability backlog are owned by the
+[feature inventory](efcore-opengauss-feature-inventory.md). Architecture contracts are in
+the [design baseline](efcore-opengauss-design.md).
+
 | Item | Value |
 | --- | --- |
-| Design baseline | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
-| Feature baseline | [efcore.opengauss Feature Inventory](efcore-opengauss-feature-inventory.md) |
-| Baseline date | 2026-12-22 |
-| Current state | Design/feature/progress baseline v1.3 (all compatibility modes in scope); M0 `[x]`; M1 EF Core 10 offline vertical slice builds/tests/packs on `efcore/10.0`; `OpenGaussConnector` 0.2.0 published and adopted; expanded live provider scenario passed in PG/A/B/C/D on openGauss 7.0.0; continuing with remaining P0/live/tooling acceptance |
-| Milestone checklist | `[x]` M0 Design baseline · `[ ]` M1 EF10 vertical slice · `[ ]` M2 EF9/EF8 vertical slices · `[ ]` M3 all-branch core · `[ ]` M4 live acceptance · `[ ]` M5 release readiness |
-| Applicable branches | EF Core 8 (`efcore/8.0`), EF Core 9 (`efcore/9.0`), EF Core 10 (`efcore/10.0`) |
+| Branch / target | `efcore/10.0` / `net10.0`, provider version `10.0.0` (current source) |
+| Dependencies | EF Core `10.0.0`, `OpenGaussConnector` exact `[0.2.2]`, .NET SDK 10.0.403/runtime 10.0.14 |
+| Acceptance environment | openGauss 7.0.0 LTS single-node, PG/A/B/C/D, TLS required, Windows NT 10.0.26300.0 |
+| Last updated | 2026-12-23 |
 
-> This document decomposes the design into ordered, verifiable work. It does not replace the design or the feature inventory. When a design decision changes, update the design first, then this plan. **A checkbox is marked only after the deliverable is merged and the stated verification evidence exists.** No unexecuted command or unavailable live environment counts as complete.
+## 1. Current Status
 
-## 1. State and Maintenance Rules
+- **EF10 implementation and local acceptance are complete.** Local tests, live matrix,
+  package, CLI and samples pass with Connector 0.2.2.
+- **Feature state:** 64 of 69 feature rows are `Verified`; PKG-02, PKG-03, PKG-04 and
+  PKG-05 are `Implemented` awaiting remote CI/tag evidence; PKG-09 release execution is
+  `Not started`. See the [inventory summary](efcore-opengauss-feature-inventory.md#1-status-summary).
+- **This is a first-release scope claim, not full EF Core/openGauss parity.** Deferred
+  capabilities are explicitly listed in the
+  [inventory](efcore-opengauss-feature-inventory.md#4-explicitly-deferred-capabilities-not-counted-as-features).
+  Opt-in provider/catalog/migration/tooling/query-spec/sample evidence is recorded below.
+- **EF Core 8 and 9 branches are not started.** `efcore/8.0` and `efcore/9.0` are reserved
+  for independent ports; EF10 evidence cannot be reused as their acceptance.
 
-- Task states are `Not started`, `In progress`, `Completed`, `Blocked` and `Deferred`. In the tables, `[ ]` means not complete, `[x]` means completed, and `—` means the column does not apply.
-- **Update in place, never append a second completion record.** When work finishes, flip that task's existing checkbox `[ ]` to `[x]` and put the commit/command/evidence summary into that same row (prefix with `[EF8]`, `[EF9]` or `[EF10]` when it differs by branch). Do not add a new row, duplicate task, or new "done" list when work finishes.
-- Keep `[ ]` while a task is in progress or blocked and prefix the affected row's evidence area with `In progress:` or `Blocked:` plus the reason; check it only after the row's completion condition is met.
-- Never renumber or reuse task/feature IDs. If work must be split, design the split and add a new ID once; subsequent work updates the existing IDs in place.
-- The Change Log is only for baseline/scope revisions (new decisions, new features, revised rules), never a per-task completion log. Current evidence lives in the task row or its linked feature inventory row.
-- Each branch completes its own cells. An EF Core 8 pass does not close EF Core 9 or 10, and EF Core 10 live results never fill EF Core 8/9 live evidence.
-- Before the branches exist, this table is the three-line plan on `master`. After splitting, `efcore/8.0`, `efcore/9.0` and `efcore/10.0` each own this file for their **own branch only** (remove or ignore the other branch columns). Do not aggregate version status on `master` and do not copy another branch's inventory as this branch's status.
-- Completion evidence includes at least commit, command, runtime profile (OS, .NET SDK, TFM, EF/provider/connector versions, openGauss version and compatibility mode). Artifacts go under ignored `artifacts/` and are referenced by repository-relative paths. Credentials, full connection strings and User Secret values never appear in the table or evidence.
-- An offline pass closes only offline tasks. Live, tooling and release tasks are tracked separately. A capability inherited from EF's base classes is not checked off unless its own provider test passes.
-- Map each work item to stable feature IDs from the [Feature Inventory](efcore-opengauss-feature-inventory.md). Feature state (`Implemented`/`Verified`) is recorded in the branch inventory; task checkboxes track delivery work. A feature that needs live evidence cannot be `Verified` before its live row is recorded.
+### Milestones
 
-### Current Snapshot
+| Milestone | State | Summary |
+| --- | --- | --- |
+| M1 EF10 vertical slice | Locally complete | Offline suite, package, live matrix, query specs, CLI and samples pass |
+| M2 EF9/EF8 vertical slices | Not started | Reserved branches; no port or package yet |
+| M3 All-branch core complete | Not started for EF8/9 | EF10 core implemented; EF8/9 must adapt version-local APIs and run their own gates |
+| M4 Live-database acceptance | EF10 passed | PG/A/B/C/D provider, query-spec, consumer and samples passed; EF8/9 not run |
+| M5 Release readiness | Pending | Remote CI/tag/release gates and explicit authorization remain |
 
-| Item | State |
-| --- | --- |
-| Documentation | Design, feature inventory, progress, repository guidelines and corrected connector issue findings are written |
-| Code and projects | Provider, unit/functional/specification tests, opt-in LiveTests and isolated `PackageConsumer` exist on `efcore/10.0`; EF8/EF9 branches are not started |
-| Branches, tags and remotes | Local baseline `master`/`dev` and EF Core 10 branch `efcore/10.0` exist; `efcore/8.0` and `efcore/9.0` are not created yet; no tags or remotes are configured |
-| CI and packages | `.github/workflows/ci-cd.yml` is committed but unexecuted; local pack produces `Sharp.OpenGauss.EntityFrameworkCore.10.0.0` nupkg/snupkg; no package is published and no push/tag was performed |
-| Verified baseline | EF Core 10 offline with `OpenGaussConnector` 0.2.0: 816 tests passed and 2 skipped (unit 186, functional 17, specification 615: 613 passed / 2 documented skips), pack and isolated package-consumer PG/A/B/C/D checks passed; expanded live scenario including reverse engineering, migrations, local `TransactionScope`, live retry and isolated `dotnet ef` tooling passed on openGauss 7.0.0 in PG/A/B/C/D against temporary dedicated databases; official query/store-backed specification families passed 383/16/0 per mode including EntitySplitting 114/114; manual sample feature-probe/migration consoles passed live in PG/A/B/C/D; CI/CD workflow written and locally validated (Linux CI, remote GitHub Actions, full live acceptance and remaining P0/P1 features still pending) |
-| Current wait / outstanding prerequisites | Live acceptance still requires authorized openGauss 7.0.0 LTS databases in PG/A/B/C/D, cleanup scope and package ID/prefix confirmation; continue provider-side native arrays/`EF.Parameter` and remaining P0 features against `OpenGaussConnector` 0.2.0 |
+## 2. Release Gates and Remaining Work
 
-### Walkthrough Findings Closed in This Baseline (2026-12-21)
+| Gate / task | State | What remains and done condition |
+| --- | --- | --- |
+| CI-01 / PKG-05 — remote CI | Not run remotely | Workflow `.github/workflows/ci-cd.yml` is written and locally YAML/prerelease validated; push/PR must pass the Windows/Linux matrix and package checks. No push has been performed. |
+| PKG-02 / PKG-03 — Linux test evidence | Windows local only | Offline and query-spec results below are from Windows; Linux CI must produce the matching branch evidence. |
+| TST-04 / PKG-04 — tag package consumer | Local pass; tag run pending | Local isolated offline/live consumers pass; the tag workflow must run the consumer against the exact packed artifact. |
+| REL-02 / PKG-09 — release execution | Not started | Commit the working tree, choose the new package version (current source is still `10.0.0`), verify package ID/license/README/symbols/OIDC, pass tag CI, then tag/publish only with explicit authorization. |
+| EF8/EF9 branches | Not started | Separate branches must port feature groups and rerun offline/live/package gates; not part of EF10 local closure. |
 
-| Finding | Resolution in the documents |
-| --- | --- |
-| Package ID, assembly, provider name and namespaces were scattered and incomplete | Design §3.1 now fixes package ID, assembly, provider name, and the `Microsoft.EntityFrameworkCore` extension namespace versus `OpenGauss.EntityFrameworkCore.*` implementation namespaces |
-| No explicit development/branch bootstrap order | Design §4.4.1–4.4.2 and progress §2 define the EF10-first-per-increment, then EF9, then EF8 order and how branches are cut without importing the wrong source |
-| Model-building/conventions coverage was implicit | Added MOD-01 (P0) and MOD-02 (P1) to the inventory and MOD-01/MOD-02 tasks; design §5.5.1 states the six P0 model-building families |
-| `EnsureCreated`/object creation was merged into existence checks | Split into SCH-01 and SCH-02 with separate acceptance criteria and updated task SCH-01 |
-| Migration data operations for `HasData` were missing | Added MIG-06 (P0) and updated task DEF-01/design §5.7 |
-| `EF.Functions.Like`, identity-resolution and filtered-include query coverage were missing | Added QRY-11 and broadened QRY-02/QRY-05; progress QRY-02/QRY-03 updated |
-| EF9/10 runtime seeding hooks, local `TransactionScope`, TPT/TPC/table splitting and collations had no explicit state | Added P1 features MOD-02, MIG-07, TXN-03; deferred `EF.Functions.Collate`/non-default collations with an explicit boundary |
-| Feature summary miscounted `DIAG-01` because its prefix has four letters | Corrected inventory arithmetic to 54 features: 47 P0, 7 P1 |
+### Immediate release order
 
-## 2. Milestones and Gates
+1. Commit the working tree; decide the release version and update the package version if it
+   is not `10.0.0`.
+2. Rerun the default solution and package verification, then push/PR for remote CI.
+3. Confirm Linux CI and the tag-run `PackageConsumer` pass on the exact release commit.
+4. Verify package identity/licenses/OIDC and create the tag/publish only after explicit
+   authorization. Current work was not pushed, tagged or published.
 
-| Milestone | Goal | State | Exit criteria |
+## 3. Ordered Gaps Closed in This Increment
+
+- **Optional PG permission/delete fixtures on Connector 0.2.2:** passed with the original
+  `CompatibilityMode=PG` delete connection; PG live acceptance with optional fixtures
+  passes (224/0/0 after the EF10 extension increment). The root cause was fixed: `EnsureDeleted` now opens its maintenance
+  connection in `Auto` mode and quotes the target name for that session.
+- **Isolated packed `dotnet ef` CLI:** migration add, idempotent script, update, rollback,
+  scaffold and compile passed in PG/A/B/C/D under the packed provider and Connector 0.2.2.
+- **Migration lock error release:** the live test now throws inside a transaction-scoped
+  lock holder, verifies rollback, then reacquires the lock (`errorRelease=1`).
+- **Real server transient retry:** a second connection terminates the EF backend during
+  `pg_sleep(2)` via `pg_terminate_session`; SQLSTATE `57P01` is now classified as transient
+  by default and the execution strategy retries once (`attempts=2 retried=1`). The earlier
+  injected IO-wrapped failure retry remains covered.
+- **Nonzero-offset DateTimeOffset:** provider normalizes scalar parameters, literals and
+  primitive-array elements to the same UTC instant before the Connector boundary. The two
+  official DateTimeOffset skip categories were removed; scalar/array tests pass in all modes.
+- **Additional provider-only capabilities:** `UseHiLo` sequence-backed hi-lo generation
+  (block 10, rollback gap preservation, cross-context/concurrent allocation), caller-owned
+  `OpenGaussDataSource` overloads, `EF.Functions.Collate` with mode-quoted identifiers and
+  live `COLLATE "C"` update/filter evidence, built-in ranges via `OpenGaussRange<T>`
+  (`int4range`, `int8range`, `numrange`, `daterange`, `tsrange`, `tstzrange`), rectangular
+  rank-2 multidimensional arrays (`T[,]`, including null string elements), and opt-in
+  `MaxBatchSize` batching with Connector `ReWriteBatchedInserts` on/off all pass in PG/A/B/C/D.
+  `UseNodaTime()` enables the public `OpenGaussConnector.NodaTime` plugin and maps
+  `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetTime`, `OffsetDateTime`,
+  `ZonedDateTime`, `Duration` and `Period`; round-trip, null and equality tests pass in
+  PG/A/B/C/D, including A-mode `LocalDate` timestamp conversion and UTC normalization of
+  non-UTC timestamp parameters.
+  JSON/JSONB scalar string columns and single owned `OwnsOne(...).ToJson()` objects now save,
+  materialize, path-query, partially update and delete through `jsonb_set`/`to_json`; live
+  round-trip/query/update/delete pass in PG/A/B/C/D. `OwnsMany(...).ToJson()` owned
+  collections and primitive `List<T>` properties inside JSON now use collection JSON
+  reader/writers, `jsonb_array_elements` lateral table translation and array extraction;
+  round-trip/`Any`/`Contains`/update pass in PG/A/B/C/D. Scalar schema-qualified
+  `HasDbFunction` mapping passes projection/predicate live tests in PG/A/B/C/D.
+  EF stored-procedure insert/update/delete mapping generates `CALL` with output-only
+  parameters handled as `NULL` in PG/A/C/D and original-value key/rows-affected
+  propagation. B-mode single-query wrapper procedures are supported too: Connector returns
+  OUT uservar values as strings, and `OpenGaussModificationCommandBatch` normalizes them to
+  EF's expected `DbType` before output propagation. Live insert generated-key, update,
+  delete and table-scaffolding-beside-procedures checks pass in PG/A/B/C/D. EF relational
+  scaffolding has no routine shape; the new `OpenGaussStoredProcedureScaffolder`
+  catalog extension reads routine metadata and emits function mappings/templates without
+  pretending that EF can infer an entity association.
+- **EF Core 10 extension increment (not deferred to another version):** JSON-backed jagged
+  arrays (`T[][]`, `byte[][]` kept native), native enum/composite/domain mapping through
+  public Connector `TypeMapper.MapEnum`/`MapComposite` plus provider options,
+  `BulkCopy`/`BulkCopyAsync` over Connector public binary COPY,
+  `OpenGaussStoredProcedureScaffolder` catalog/code generation, and automatic
+  database/schema creation in `EnsureCreated` all pass live tests in PG/A/B/C/D.
+  Enum/composite mappings call `ReloadTypes()` after opening because Connector's
+  connection type mapper is reset on close and database info is cached per connection
+  string; types must exist before a mapped context opens. Non-privileged
+  `appuser` receives server SQLSTATE `42501` when attempting `CREATE DATABASE`; a
+  `CREATEDB` fixture verified database + schema + table creation and EnsureDeleted cleanup.
+- **Server-side capability confirmation (openGauss 7.0.0 LTS, 2026-12-23):** `pg_proc`
+  exposes procedures/functions with parameter modes and OIDs; standard PL/pgSQL
+  procedures work in PG/A/C/D and single-query procedures in B; Connector public binary
+  COPY is live-verified; native enums/composites/domains are accepted by the server and
+  Connector after `ReloadTypes()` (domain arrays are rejected; multiranges absent);
+  rectangular arrays are native while jagged arrays have no single native array value, so
+  the provider uses a JSON payload for jagged arrays; `CREATE DATABASE`/`CREATE SCHEMA`
+  and catalog reads succeed with the required privileges. No Connector source change was
+  required.
+- **Documentation cleanup:** the obsolete connector-issues document was removed; README,
+  package guide, design, inventory and this progress record were consolidated, with missing
+  capabilities and release gaps stated in one place.
+
+## 4. Current Evidence (EF10, 2026-12-23)
+
+Commands run on the local Windows acceptance environment. Raw logs are under ignored
+`artifacts/evidence/`; connection strings and credentials are not stored in tracked files.
+
+| Scope | Command / trigger | Result | Evidence log |
 | --- | --- | --- | --- |
-| M0 Design baseline | Lock architecture, scope, feature IDs and verification strategy | [x] Completed (v1.3) | Design, feature inventory and this plan are saved and walked through; DOC-01–03 checked below; D3 updated to unified PG/A/B/C/D support; remaining open questions tracked |
-| M1 EF10 engineering and vertical slice | Establish a restorable/packable EF10 project on `efcore/10.0` and complete one minimal CRUD path across mode-aware SQL generation | [ ] In progress (offline slice verified; live CRUD/mode acceptance pending) | BASE-01/02, CFG-01, CON-01, MOD-01 (minimum), mode-aware SQL-01, minimum MAP/UPD slices, TST-01/04 pass on EF10; artifacts/evidence are reproducible on `efcore/10.0` |
-| M2 EF9/EF8 vertical slices | Immediately repeat the minimum vertical slice on EF Core 9 and then EF Core 8 | [ ] Not started | `efcore/9.0` and `efcore/8.0` exist from the shared documentation-only base with their own project trees; each builds, packs and runs its minimum CRUD/test slice; no EF10 source is imported |
-| M3 All-branch core complete | Implement every P0 feature on all three branches, feature group by feature group | [ ] Not started | All P0 cells are checked on EF8, EF9 and EF10; per-group porting order 10 -> 9 -> 8 followed; version-porting checklist closed; unit/functional/specification/package-consumer tests pass offline; limits reflected in README/design |
-| M4 Live-database acceptance | Verify all three branches against openGauss 7.0.0 LTS PG/A/B/C/D databases on a single node | [ ] Not started | TST-03 complete on all three branches and every mode; environment fingerprint, migration/rollback, reverse-engineering, transaction/concurrency/cancellation results recorded per mode; failed items or unavailable mode environments are blocked or explicit boundaries |
-| M5 Release readiness | Bring all three branches to publishable state | [ ] Not started | Pre-release review, package verification, dual-OS CI, isolated consumer, README/version matrix/behavior limits complete; tag and publish only after explicit authorization |
+| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 849 passed / 0 failed / 2 skipped (unit 219, functional 17, specification 613/2) | `offline-solution-test-023-final.log` |
+| Official query specs | `OPENGAUSS_TEST_COMPAT_MODE=<m>` and `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING=<authorized>`; `dotnet test tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/... -c Release --nologo -v:minimal` | 398 passed / 9 skipped / 0 failed per mode across all families; all JSON tests enabled/passing; `byte[][]` stays native `bytea[]` | `queryspec-{pg,a,b,c,d}-newfeatures.log` |
+| Live provider matrix | `OPENGAUSS_RUN_LIVE_TESTS=1`, `OPENGAUSS_TEST_CONNECTION_STRING`, `OPENGAUSS_TEST_COMPAT_MODE`; `dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/... -c Release` | PG 224 passed / 0 failed / 0 skipped (optional permission/delete/create fixtures included); A/B/C/D 210 passed / 0 failed / 2 skipped; new features: `LIVE_AUTO_PROVISION_OK`, `LIVE_BULKCOPY_OK`, `LIVE_JAGGED_OK`, `LIVE_USERTYPES_OK`, `LIVE_STOREDPROCEDURE_OK ... scaffoldRoutines=1` | `live-{pg,a,b,c,d}-newfeatures.log` |
+| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 89819 bytes; `.snupkg` 33395 bytes | `pack-023-newfeatures.log` |
+| Package shape + offline consumer | `./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 -PackagePath ... -RunConsumer` | Shape OK; isolated feed restore and consumer pass in PG/A/B/C/D | `package-verify-023-newfeatures.log` |
+| Live package consumer | Packed consumer with `OPENGAUSS_CONSUMER_LIVE=1`, dedicated mode databases | Pass 5/5 modes: `live=live-crud-transaction-migration-ok` | `package-consumer-live-{pg,a,b,c,d}-023.log` |
+| Isolated CLI | Packed feed + `dotnet ef` 10.0.15 in PG/A/B/C/D | Migrations add/script/update/rollback/scaffold pass; scaffold builds 0 warnings/0 errors | `ef022-*` logs |
+| Samples | `OpenGaussProviderFeatureProbe --mode all`; `Run-Migrations.ps1 -Mode All` | Feature probe 60 passed / 0 failed; migration sample PASS in all five modes | `sample-probe-022.log`, `sample-migrations-022.log` |
+| Local CI validation | YAML parse and prerelease pack/verify with expected version/revision | Prerelease pack and isolated consumer pass; remote CI not run | `ci-pack-prerelease-022.log`, `ci-verify-prerelease-022.log` |
+| Cleanup | DBA query/drop of temporary fixtures after runs | Zero `eflive_*`/`efq_*` databases remained; zero `efq_%` schemas in `appdb*` | `cleanup-022-final.log` |
 
-### Authoritative Development Sequence
+### Query-spec skip profile (9 per mode)
 
-| Step | Work and branch order | Gate to leave the step |
-| --- | --- | --- |
-| 1 | On `efcore/10.0`: EF Core 10 minimum mode-aware vertical slice (PG/A/B/C/D together in one provider); keep `dev` and `master` reserved for EF Core 11/shared policy | M1 evidence on `efcore/10.0`; no EF Core 10 provider merge to `dev`/`master` |
-| 2 | Create `efcore/9.0` from the documentation-only base commit (not from EF10 source); repeat the minimum slice; then create `efcore/8.0` and repeat | M2 evidence on each branch; no cross-branch code or project merges |
-| 3 | Feature groups G1–G5, each implemented on EF10 first, then ported to EF9, then EF8 in the same increment | Each group's tasks closed on all three branches before the next group starts, unless a recorded risk decision allows overlap |
-| 4 | P1 features (each independently tested on the branches where it applies) | P0 baseline stable; P1 either `Verified` or explicitly deferred with a documented boundary |
-| 5 | Live matrix per branch, then release checklist/tag/publish after authorization | M4/M5 evidence; never copy live results across branches |
+Two skips are upstream-conditioned (`SaveChangesAsync_accepts_changes_with_ConfigureAwait_true`
+and `Parameter_with_inferred_value_converter`). The other seven are documented boundaries,
+not passes:
 
-Feature groups for step 3:
+- SQL Server `datetime` complex-type and UDF store-type tests (2).
+- Provider intentionally maps rectangular rank-2 arrays (`T[,]`, MAP-07), while the official
+  multidimensional-array test asserts multidimensional arrays are unsupported (1).
+- EF 10.0.0 owned-projection tie ordering (1).
+- Local `DateTimeKind` official seed (1).
+- Two raw-SQL tests using unquoted mixed-case identifiers that are incompatible with the
+  PostgreSQL-compatible identifier folding (2).
 
-| Group | Features and primary tasks |
-| --- | --- |
-| G1 Model, types and SQL foundation | MOD-01, MAP-01–05, SQL-01–02, completing CFG-01 and CON-01 |
-| G2 Query pipeline and raw SQL | QRY-01–08, QRY-10–11 (with QRY-09 in G3) |
-| G3 Writes, concurrency, transactions and retries | QRY-09, UPD-01–03, TXN-01–02 |
-| G4 Schema, migrations and seed data | SCH-01–02, MIG-01–03, MIG-06 |
-| G5 Design-time, diagnostics and documents | DES-01–02, DIAG-01, PKG-01–06/08, REL-01 |
+### Connector and environment asks (for the Connector project owner)
 
-**Not the chosen order:** finishing all EF Core 10 features first and only then starting a big-bang port to 9 and 8. EF Core 10 is the first implementation of each increment because it is the current API line and usually needs fewer legacy workarounds; EF9 and EF8 follow immediately so their API differences are discovered while the design is still small. EF Core 10 feature work must not be merged into EF9/8 branches.
+- **No Connector code change is required for the completed increment:** HiLo, `OpenGaussDataSource`,
+  `Collate`, built-in ranges, rectangular arrays, NodaTime, owned JSON and opt-in batching all work
+  through existing public Connector 0.2.2 APIs. `ReWriteBatchedInserts=true` was exercised
+  through EF in PG/A/B/C/D.
+- **NodaTime package and behavior:** `OpenGaussConnector.NodaTime` 0.2.2 is published on
+  NuGet and is now a provider runtime dependency used only when `UseNodaTime()` is enabled.
+  The Connector plugin accepts only UTC-offset `OffsetDateTime`/`ZonedDateTime` parameters
+  for timestamptz; the provider normalizes them to UTC before the Connector boundary, so
+  this is not a provider blocker. A Connector-side usability improvement to accept nonzero
+  offsets directly is optional and would not change the provider contract.
+- **Future extension packages:** confirm `OpenGaussConnector.NetTopologySuite` and
+  `OpenGaussConnector.Json.NET` 0.2.2 availability before integrating PostGIS/Json.NET;
+  they are not provider dependencies today.
+- **No Connector source change required for this increment:** public `MapEnum<TEnum>`/
+  `MapComposite<T>` (generic), `TypeMapper.ReloadTypes`, binary COPY
+  (`BeginBinaryImport`/`BeginBinaryImportAsync`) and public catalog SQL/commands cover the
+  five EF10 capabilities. The provider invokes the public generic composite mapper via
+  reflection; its non-generic `MapComposite(Type, ...)` overload raised
+  `MissingMethodException` in the Connector probe, so the provider avoids it and uses the
+  public generic overload. `MapEnum`/`MapComposite` require the server type to exist and
+  database info to be refreshed with `ReloadTypes()` after type creation.
+- **Fixed-server blockers:** PostGIS is not installed (`postgis_full_version()` fails with
+  `42883`), and multirange types are absent (`int4multirange` fails with `42704`). Connector
+  has handlers for these features, so these are environment/version limits, not provider
+  or Connector code gaps; they cannot be live-accepted on this server image.
+- **Precompiled/AOT/trimming:** explicitly deferred at user request because official EF
+  Core 10 precompiled/AOT tooling is still unstable. Checked Connector documentation also
+  marks Native AOT/trimming temporarily not done and composite mapping as not trimming-safe.
+  No provider claim is made; this is not part of the current EF10 acceptance target.
+- **Connector support markers reviewed:** Connector docs mark text/binary/raw/CSV COPY as
+  live-verified; multirange/ltree/special types temporarily not done where the server lacks
+  types/extensions or rejects domain array construction; PostGIS/NetTopologySuite rows are
+  offline-only because the server lacks PostGIS; named stored-procedure argument notation
+  is documented as unsupported by openGauss. This matches the provider-side boundary and
+  avoids treating those as provider implementation failures.
+- **Stored-procedure boundary:** mapping uses EF's public stored-procedure builders and
+  mode-aware `CALL` generation; live acceptance passes in PG/A/B/C/D. B-mode procedures use
+  single-query wrapper functions and the provider normalizes Connector's string OUT uservar
+  values in `OpenGaussModificationCommandBatch`. The separate
+  `OpenGaussStoredProcedureScaffolder` reads `pg_proc` via public Connector commands and
+  emits function mappings/templates; EF's `DatabaseModel` still has no routine shape, so
+  automatic entity CRUD mapping remains explicit.
 
-## 3. Work Breakdown and Status
+## 5. Known Boundaries and Backlog
 
-Priority: `P0` is required for the first stable release; `P1` becomes a commitment after tests and documentation exist; `P2` items are explicitly deferred and are not active checkboxes in this plan.
+The complete missing-feature list with cause and reopen condition is the
+[inventory deferred table](efcore-opengauss-feature-inventory.md#4-explicitly-deferred-capabilities-not-counted-as-features).
 
-### 3.0 Shared Documentation and Review (completed; not branch-specific)
+Confirmed limitations of the fixed server/Connector target:
 
-| Task | State | Deliverable and evidence |
-| --- | --- | --- |
-| DOC-01 (Done) | [x] | Reference research completed (2026-12-21): `efcore.oceanbase` layout/branches/CI; `OpenGaussConnector` public API and verified boundary; public `efcore.opengauss` availability check. Evidence: design §2.1 and §8 |
-| DOC-02 (Done) | [x] | Architecture, package/namespace identity, branch policy and 54-item feature inventory written. Evidence: [design](efcore-opengauss-design.md) and [feature inventory](efcore-opengauss-feature-inventory.md) |
-| DOC-03 (Done) | [x] | Development order, milestone gates, task-to-feature mapping, branch checklists and checkbox maintenance rules written and cross-checked on 2026-12-21; 47 P0 + 7 P1 rows reconciled; local links/table shapes validated. Evidence: this document, feature inventory and walkthrough notes |
+- `rowversion` is not available as an openGauss column type.
+- Temporal precision is limited to `0..6`; precision 7/12 tests are not supported.
+- B-mode savepoint names containing a backtick are rejected by openGauss 7.0.0;
+  Connector surfaces a clear `NotSupportedException`.
+- Only single-node openGauss 7.0.0 in PG/A/B/C/D is accepted; openGauss 6.0.6, HA, other
+  modes, distributed transactions and EF8/9 are not claimed.
 
-### 3.1 Engineering and Configuration
+Remaining deferred capabilities are: modes outside PG/A/B/C/D; versions/HA/distributed
+transactions; multiranges; PostGIS; precompiled/AOT/trimming; and EF multiplexing. Their
+exact ownership and reopening conditions are in the inventory; deferred means "not
+implemented/verified here", not "server unsupported". The EF10 increment implements
+JSON-backed jagged arrays, native enum/composite/domain mappings, EF bulk copy,
+stored-procedure/function routine scaffolding and automatic database/schema creation;
+JSON owned objects/collections, one-dimensional and rectangular rank-2 arrays, built-in
+ranges, opt-in NodaTime, functions/DbFunctions, stored-procedure CALL mapping, Collate,
+HiLo, opt-in batching and `OpenGaussDataSource` remain covered by current evidence.
 
-| Task | Feature IDs | Work item and deliverable | Design § | EF8 | EF9 | EF10 | Done when (evidence) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| BASE-01 (P0) | — | Root metadata: `.gitignore` (VS/.NET template plus custom rules), `.gitattributes`, `Directory.Build.props`, `Directory.Packages.props` | 4.2–4.3 | [ ] | [ ] | [x] | Ignored files/build outputs stay untracked; central package management works; TFM/LangVersion/version match the branch matrix; `git check-ignore` and restore succeed |
-| BASE-02 (P0) | PKG-01 | Provider project, `OpenGauss.EntityFrameworkCore.slnx`, in-solution test projects and `README.md` skeleton | 4.1–4.2 | [ ] | [ ] | [x] | `dotnet build <slnx> -c Release` has 0 warnings and 0 errors; package metadata targets this branch; `LiveTests`/consumer executables are outside the default solution |
-| CFG-01 (P0) | CFG-01, CFG-02, CFG-03 | Public identity/namespaces and `UseOpenGauss` string/connection/callback plus generic/non-generic overloads; `OpenGaussDbContextOptionsBuilder` including `CommandTimeout`, retry, history/assembly and query-splitting options; options extension; service registration; `OpenGaussDatabaseFacadeExtensions` (`Microsoft.EntityFrameworkCore` namespace); input validation | 3.1, 5.3–5.4 | [ ] | [ ] | [x] | Configuration tests pass; extension methods require only the normal `using Microsoft.EntityFrameworkCore;`; a real EF service graph resolves provider name `OpenGauss.EntityFrameworkCore` and `Database.IsOpenGauss()`; command timeout propagates to commands; repeated configuration, blank strings and wrong connection types are asserted |
-| CON-01 (P0) | CON-01, CON-02, CON-03 | Connection creation/ownership/open/close/cancellation; unified PG/A/B/C/D mode validation and mismatch rejection; reject `Multiplexing=true`; release resources on failure | 5.3 | [ ] | [ ] | [ ] | Tests cover provider-created versus caller-supplied ownership, all-mode acceptance, mismatch/unknown rejection, open/cancel cleanup, no connection-string rewrite and preserved caller settings; live matrix proves success in every mode and rejection of mismatches |
-| CI-01 (P0) | PKG-05 | Branch-parameterized `ci-cd.yml`: push/PR matrix, Release tests, pack, package-shape check, tag version and branch-ancestor validation; `workflow_dispatch` for `dev` | 4.4–4.5 | [ ] | [ ] | [ ] | Non-tag Windows/Linux runs pass; invalid version or wrong-branch tag is rejected (can be simulated offline); `dev` push does not trigger while `workflow_dispatch` works; EF8/9/10 branch verification uses the matching target/assets |
-| CI-02 (P0) | PKG-04 | Isolated `PackageConsumer` project and `Verify-Package.ps1`: local feed plus public NuGet only; verify TFM/assembly/dependency ranges/README/symbols | 4.5, 7 | [ ] | [ ] | [ ] | After packing, isolated-feed restore succeeds; consumer runs minimal CRUD/migration flow; missing/extra target assets or wrong dependency ranges fail verification |
+## 6. Evidence and Maintenance Rules
 
-### 3.2 Provider Capabilities
-
-| Task | Feature IDs | Work item and deliverable | Design § | EF8 | EF9 | EF10 | Done when (evidence) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| MOD-01 (P0) | MOD-01 | Relational model-building baseline: tables/columns, keys, relationships and delete behaviors, indexes, six P0 model families (one-to-many, many-to-one, one-to-one, many-to-many, TPH inheritance, owned types) and necessary provider conventions/validation | 5.5.1 | [ ] | [ ] | [ ] | Specification-style model-building tests for all six families plus generated DDL and representative CRUD/query tests; unsupported or invalid mappings fail with standard EF validation errors |
-| MOD-02 (P1) | MOD-02 | Advanced mapping shapes: TPT/TPC inheritance, table splitting, complex types and other non-default mappings | 5.5.1 | [ ] | [ ] | [ ] | Only checked when each shape has model-building, DDL, query and CRUD tests; unsupported shapes fail validation/translation explicitly, without being claimed as verified |
-| MAP-01 (P0) | MAP-01, MAP-02, MAP-03 | Scalar type mappings and openGauss DDL type names for booleans, integer family, decimal, floating point, strings, binary, Guid, temporal types and TimeSpan across PG/A/B/C/D | 5.5 | [ ] | [ ] | [ ] | Each mapping has per-mode parameter-type, DDL and read assertions; `ulong`, `DateTime.Kind`, max/fixed length, decimal precision/scale, A-mode empty-string behavior and boundary cases have positive and negative tests |
-| MAP-02 (P0) | MAP-04, MAP-05 | Parameter binding, typed NULL, reader materialization, nullable values, defaults/literals, `HasConversion`, explicit `HasColumnType` parsing and unknown-type rejection | 5.5 | [ ] | [ ] | [ ] | Nullable parameters, NULL comparisons, defaults, converter round-trips and unknown-type failure have tests; no reliance on server-side untyped NULL; no connector `Internal` API use |
-| SQL-01 (P0) | SQL-01, SQL-02 | Mode-aware SQL generation helper: B backticks and PG/A/C/D double quotes, schema qualification/search_path default, parameter naming, literal and LIKE escaping | 5.6 | [ ] | [ ] | [ ] | Per-mode SQL assertions include embedded quotes/backticks, explicit/no schema, `%`/`_`/escape characters and parameter-name text in literals/comments/casts; connector placeholder compatibility including B-mode `?` handling is tested |
-| QRY-01 (P0) | QRY-01, QRY-04, QRY-10 | Query SQL generator and baseline translation: projection, filtering, ordering, `Distinct`, `Skip`/`Take`, offset-only/empty pages, key lookup, query tags, boolean/arithmetic/nullable `CASE`/`COALESCE` | 5.6 | [ ] | [ ] | [ ] | SQL and result semantics have tests; empty pages, negative/out-of-range paging per EF semantics; `Find`/`FindAsync` and `TagWith` SQL comments; parameterized paging and nullable logic; unsupported forms throw standard translation errors |
-| QRY-02 (P0) | QRY-02, QRY-03 | Joins (inner/left/cross), correlated subqueries, `Any`/`All`, aggregates/grouping, set operations, Include/ThenInclude (including filtered Include), `AsNoTracking`, `AsNoTrackingWithIdentityResolution`, query-splitting behavior | 5.6 | [ ] | [ ] | [ ] | Each expression family has SQL and functional evidence; grouped aggregates, empty aggregates, correlated subqueries and set operations covered; filtered Include and identity-resolution tests pass; unverified multi-level graph shapes are not claimed |
-| QRY-03 (P0) | QRY-05, QRY-06, QRY-10, QRY-11 | String, math and temporal base translators: Length, case, trim family, Contains/StartsWith/EndsWith, Substring, Replace, Concat, IndexOf, `EF.Functions.Like` with `ESCAPE`; Round/truncation; date/time members and basic add/subtract | 5.6 | [ ] | [ ] | [ ] | Constants, parameters, nullable columns, NULL propagation, wildcard escaping, case sensitivity, empty strings, range/leap-year/month-end boundaries tested; `EF.Functions.Like` null/escape tests; culture-dependent, unsupported overloads or `EF.Functions.Collate` throw translation errors |
-| QRY-04 (P0) | QRY-07, QRY-08 | Primitive collection `Contains` and parameter-mode adaptation; basic `FromSql`/`SqlQuery`/`ExecuteSql` raw SQL | 5.6, 6 | [ ] | [ ] | [ ] | EF8/9 tests use only their real collection APIs; EF10 covers default multi-scalar parameters plus `ParameterTranslationMode`, `EF.Constant`, `EF.Parameter`, `EF.MultipleParameters`; empty/null/duplicate collections and raw SQL parameterization/mapping asserted |
-| QRY-05 (P0) | QRY-09 | `ExecuteUpdate`/`ExecuteDelete` single-table set-based DML adapted to each branch's setter API | 5.6, 6 | [ ] | [ ] | [ ] | Branch-appropriate setter shape compiles and passes functional tests; SQL assertions, null/concurrency predicates and unsupported-shape errors; EF10 lambda setters and older expression-tree setters are never shared as source |
-| UPD-01 (P0) | UPD-01 | INSERT/defaults/database-generated keys/`RETURNING` readback across PG/A/B/C/D; `serial`/`bigserial` keys; EF client-side value generators (Guid); one-row modification command batch (`MaxBatchSize=1`) | 5.6, D5–D6 | [ ] | [ ] | [ ] | Per-mode explicit/default keys, defaults, client-generated Guid keys, non-integer database keys, multiple inserted entities and rollback tested; generated keys read on the same connection; no dependency on `ReWriteBatchedInserts` |
-| UPD-02 (P0) | UPD-02 | UPDATE/DELETE with original values in WHERE, concurrency tokens, row-count/`RETURNING` conflict detection, `DbUpdateConcurrencyException` | 5.6 | [ ] | [ ] | [ ] | Hit/miss/nullable-token tests and SQL assertions; exception type and entries follow EF; zero affected rows never report success |
-| UPD-03 (P0) | UPD-03 | `SaveChanges` graph orchestration, dependency order, relationship-fixup writes, failure rollback and inner-exception preservation, batch executor | 5.6, D6 | [ ] | [ ] | [ ] | Parent/child, many-to-many and orphan-delete functional tests; constraint violations become `DbUpdateException` containing the connector exception; a mid-save failure rolls back the EF-managed transaction |
-| TXN-01 (P0) | TXN-01 | Explicit/implicit transactions, `UseTransaction`, savepoint create/rollback/release, isolation-level pass-through, cancellation/failure connection reuse | 5.6 | [ ] | [ ] | [ ] | Commit/rollback, nested savepoints, rollback to savepoint then continue, cancellation cleanup tested; only live-proven isolation levels are claimed; ownership and transaction release asserted |
-| TXN-02 (P0) | TXN-02 | `EnableRetryOnFailure`, `OpenGaussRetryingExecutionStrategy`, SQLSTATE/connection transient classification, non-retryable list | 5.6 | [ ] | [ ] | [x] | Retryable errors rerun per strategy; non-retryable, canceled and unknown-commit outcomes do not rerun; additional SQLSTATE format validated; migrations/`EnsureCreated` never auto-retried; default code list backed by driver/server evidence. EF10 evidence: `ValidationAndStrategyTests` plus live `LIVE_RETRY_OK ... attempts=2 retried=1` in PG/A/B/C/D (`artifacts/evidence/live-{pg,a,b,c,d}-final.log`) |
-| SCH-01 (P0) | SCH-01, SCH-02 | Relational database creator: `CanConnect`, existence, `EnsureDeleted` destructive semantics, `EnsureCreated` and creation script for tables/keys/indexes/sequences | 5.7 | [ ] | [ ] | [ ] | Offline SQL/flow tests cover `EnsureCreated` script objects and creation flow; live tests on a dedicated database distinguish missing object/authentication/network failures, create supported objects once and are idempotent; destructive `EnsureDeleted` semantics documented in README |
-| DEF-01 (P0) | MIG-01, MIG-02, MIG-06 | Migrations SQL generator and history/apply across PG/A/B/C/D: tables, columns, constraints, indexes/renames/options, sequences, comments, raw SQL, authorized schema drop, history table, applied-migration queries and migrator behavior; `HasData` migration operations `InsertData`/`UpdateData`/`DeleteData` | 5.7, 6 | [ ] | [ ] | [ ] | Every committed migration operation has per-mode SQL assertions and one live upgrade/rollback cycle; seed insert/update/delete migration diffs round-trip live; version-specific generator overloads implemented per branch; unsupported operations fail or are recorded boundaries |
-| DEF-02 (P0) | MIG-03 | Migration lock and concurrency: EF9/10 `IMigrationsDatabaseLock` via transaction-scoped history-table lock; EF8 serialization contract and documentation | 5.7, 6 | [ ] | [ ] | [ ] | History-table DDL/query assertions; live concurrent migration mutual exclusion and release on commit/rollback/error verified for EF9/10; EF8 absence of lock API documented and covered by a boundary test |
-| DEF-03 (P1) | MIG-04, MIG-05 | Standalone sequences/value generation/HiLo, idempotent scripts and sequence-backed keys | 5.7, 5.10 | [ ] | [ ] | [ ] | Only checked when implemented: sequence DDL with schema/start/step, idempotent script on fresh and already-migrated databases, sequence key allocation and rollback have tests |
-| DEF-04 (P0) | DES-01, DES-02 | Design-time services, provider configuration code generator, database model factory, basic `dotnet ef dbcontext scaffold` loop across PG/A/B/C/D | 5.8 | [ ] | [ ] | [ ] | Public `GetSchema`/read-only catalog path tested; per-mode scaffold produces a compilable model configured with `UseOpenGauss` and the mode; serial/nextval identity restored; unsupported types reported through `IOperationReporter` |
-| DEF-05 (P1) | DES-03 | Compiled models: `dbcontext optimize` generation, compile, runtime load and query on each branch | 5.8, 6 | [ ] | [ ] | [ ] | Each branch independently generates, compiles and runs a compiled model; provider annotations/value generation/type mappings are self-contained; no dependency on design-time reflection |
-| DEF-06 (P1) | MIG-07 | Runtime seeding hooks `UseSeeding`/`UseAsyncSeeding` and EF9+ initialization behavior | 5.7, 6 | — | [ ] | [ ] | EF9/EF10 tests prove seeding runs on the expected initialization path and async cancellation/errors propagate; EF8 is documented as not applicable |
-| DIAG-01 (P0) | DIAG-01 | Logging/sensitive-data defaults, error wrapping/inner preservation, cancellation propagation, interceptors/concurrency events, `DbUpdateException.Entries` | 5.9 | [ ] | [ ] | [ ] | Unit/SQL tests assert default logs contain no parameter values or connection strings; sensitive-data logging follows EF; exception chain and cancellation type tested; connector global logging/TLS/pool state untouched |
-| TXN-03 (P1) | TXN-03 | Local ambient transaction enlistment (`TransactionScope`) through the connector; distributed promotion remains unsupported | 5.6 | [ ] | [ ] | [ ] | Only checked when a live test proves local `TransactionScope` commit/rollback and EF save/query behavior; distributed promotion is rejected or documented as unsupported |
-
-### 3.3 Testing, Documentation and Delivery
-
-| Task | Feature IDs | Work item and deliverable | Design § | EF8 | EF9 | EF10 | Done when (evidence) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| TST-01 (P0) | PKG-02 | Offline unit/functional tests: SQL assertions, options/types/services, CRUD/query/transaction orchestration without a real database | 7 | [ ] | [ ] | [ ] | Default solution passes; critical branches and error paths have minimal assertions; offline fixtures never fake real connections or credentials |
-| TST-02 (P0) | PKG-03 | Official `Relational.Specification.Tests` matching the branch version: selected model-building/query families and provider fixtures parameterized across modes | 6–7 | [ ] | [ ] | [ ] | Selected/skipped tests recorded per branch and mode; offline families pass in default CI; store-backed families count only in live acceptance |
-| TST-03 (P0) | PKG-06 | `LiveTests`: openGauss 7.0.0 LTS PG/A/B/C/D matrix for types, queries, concurrency, transactions/savepoints, migrations, reverse engineering and retries | 7, M4 | [ ] | [ ] | [ ] | Explicit opt-in; per-mode environment fingerprint, commands, pass/fail/skip counts and artifacts recorded; only authorized objects touched and cleaned; every live-dependent P0 feature has evidence or a documented unverified boundary |
-| TST-04 (P0) | PKG-04 | `PackageConsumer` execution: packed provider plus public `OpenGaussConnector` only; minimal CRUD/transaction/migration run | 4.5, 7 | [ ] | [ ] | [ ] | Non-tag runs can restore/build and validate package shape; tag runs execute the consumer successfully; no project-reference leak |
-| TST-05 (P1) | PKG-07 | `ToolingConsumer`: `dotnet ef migrations add/script/database update` and `dbcontext scaffold` executed from packed provider | 4.5, 5.7–5.8 | [ ] | [ ] | [ ] | Each branch runs an isolated new-database/upgrade/rollback/scaffold flow with its own package; if deferred, README states the boundary and reopening condition |
-| REL-01 (P0) | PKG-08 | Branch README/package guide, version support matrix, feature/gap/acceptance inventories, limitations and examples | 4, 8 | [ ] | [ ] | [ ] | Install, version/TFM, unified mode configuration and per-mode verification status, connector range, breaking APIs, supported/unsupported items match actual tests; no credentials or machine-specific absolute paths; links valid |
-| REL-02 (P0) | PKG-05, PKG-09 | Pre-release review: branch gates, package audit, license/README/symbols, tag and branch-ancestor validation | 4.4–4.5, M5 | [ ] | [ ] | [ ] | Each branch records its release checklist; do not create release tags, push or publish before explicit authorization; authorization is followed by repository CI evidence |
-
-### 3.4 Branch Porting Checklist
-
-Each version branch executes these checks independently. They complement, not replace, the work and test tasks above.
-
-| Check | EF8 | EF9 | EF10 | Rule |
-| --- | --- | --- | --- | --- |
-| `Directory.Build.props`, package versions, TFM and LangVersion are correct; only the matching EF major is referenced | [ ] | [ ] | [x] | EF8 `net8.0`/C# 12; EF9 `net9.0`/C# 13; EF10 `net10.0`/latest; EF range ends at 9.0/10.0/11.0 exclusive |
-| Options and DI registration compile on the target branch; service graph and option-replacement tests pass | [ ] | [ ] | [x] | Do not copy `ApplyServices` signatures blindly between branches |
-| Query pipeline and `QuerySqlGenerator` cover target-version internal/semi-public API changes | [ ] | [ ] | [x] | Check `Visit*`, parameter and predicate handling per branch; no reflection workarounds |
-| Collection parameters and `ExecuteUpdate`/`ExecuteDelete` setters use target-version APIs and are tested | [ ] | [ ] | [ ] | Multiple scalar-parameter mode and normal lambda setters are EF10-only; never fake EF10 APIs on EF8 |
-| `MigrationsSqlGenerator` covers target-version overloads and parameter types | [ ] | [ ] | [ ] | EF9 signature changes and EF10 idempotent/generated-column behaviors are not copy-paste compatible |
-| Migration locking matches the target-version interface | [ ] | [ ] | [ ] | EF8 has no lock interface: document plus serialization; EF9/10 implement and verify live |
-| Specification Tests package matches the target EF major and passes | [ ] | [ ] | [x] | Each branch pins its own selected patch version |
-| `PackageConsumer`/`Verify-Package.ps1` TFM, package ID, dependency ranges and expectations match the branch | [ ] | [ ] | [x] | Verify script must not hardcode `net10.0`; parameterize it or keep a branch-local copy |
-| `LiveTests` pass independently on the target branch/runtime | [ ] | [ ] | [ ] | Never reuse another branch's live pass; record TFM and server environment |
-| Feature groups were ported in the recorded 10 -> 9 -> 8 order to this branch without merging another version's source; each increment has its own commit/tests | [ ] | [ ] | [ ] | EF10 is the reference implementation, EF9/8 adapt version-local APIs; a missing port leaves the next group blocked |
-
-### 3.5 Raw Evidence and Command Template
-
-> The offline commands below were re-executed on 2026-12-22 on Windows with .NET SDK 10.0.403, EF Core 10.0.0 and published OpenGaussConnector 0.2.0; logs are under ignored `artifacts/evidence/`. Expanded live provider tests, official query/store-backed specification families and a live retry scenario were also executed on 2026-12-22 against openGauss 7.0.0 in PG/A/B/C/D. Linux CI, remote GitHub Actions execution and release/publish gates have not run; the CI/CD workflow is written and locally syntax/pack validated. `dev` is reserved for EF Core 11 and excluded from push CI; run the local Release gate on `efcore/10.0` before committing or recording evidence.
-
-#### Executed offline evidence (2026-12-22, `efcore/10.0`)
-
-| Purpose | Exact command (repository root) | Result and artifact |
-| --- | --- | --- |
-| Default offline validation | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 816 passed, 0 failed, 2 skipped: unit 186, functional 17, specification 613 passed / 2 skipped (615 total). Skipped cases are recorded in the specification-test section. Log: `artifacts/evidence/offline-solution-test-final.log`; earlier baseline `offline-solution-test-check.log` and `spec-tests.log` |
-| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 58654 bytes and `.snupkg` 24787 bytes (symbols); log `artifacts/evidence/pack.log` |
-| Package-shape verification and isolated consumer | `./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg -RunConsumer` | `PACKAGE_SHAPE_OK id=Sharp.OpenGauss.EntityFrameworkCore version=10.0.0 assets=lib/net10.0`; isolated feed restore; script runs the consumer for PG/A/B/C/D and each prints `PACKAGE_CONSUMER_OK mode=<mode> provider=OpenGauss.EntityFrameworkCore tables=1 sqlLength=132 live=offline`. Logs: `artifacts/evidence/package-verify.log`, `artifacts/evidence/package-consumer-modes.log` |
-| Live opt-in guard | `dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release` | `LIVE_TESTS_SKIPPED` because `OPENGAUSS_RUN_LIVE_TESTS` is unset; no live database was contacted. Log: `artifacts/evidence/live-skipped.log` |
-| Expanded live provider/catalog/migration matrix | `OPENGAUSS_RUN_LIVE_TESTS=1 OPENGAUSS_TEST_CONNECTION_STRING=<dedicated appuser database> OPENGAUSS_TEST_COMPAT_MODE=<PG/A/B/C/D> dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release` | All five modes print `LIVE_CATALOG_OK mode=<mode> selectedTables=4 allTables=4`, `LIVE_MIGRATION_OK mode=<mode> applied=1 rolledBack=1`, `LIVE_RETRY_OK mode=<mode> attempts=2 retried=1` and `LIVE_TESTS_OK mode=<mode> provider=OpenGauss.EntityFrameworkCore ef=10.0.0.0 connector=0.2.0.0 runtime=10.0.14 os=Microsoft Windows NT 10.0.26300.0 server=9.2.4 passed=151 failed=0 skipped=2` for each of PG/A/B/C/D. The final run skipped the two optional permission/delete fixtures; those fixtures were previously executed successfully in PG. Logs `artifacts/evidence/live-pg-final.log`, `live-a-final.log`, `live-b-final.log`, `live-c-final.log`, `live-d-final.log`; earlier full logs remain `live-pg-full.log`, `live-a-full.log`, `live-b-full.log`, `live-c-full.log`, `live-d-full.log` |
-| Official query/store-backed specification families | `OPENGAUSS_TEST_COMPAT_MODE=<PG/A/B/C/D> OPENGAUSS_TEST_CONNECTION_STRING_<MODE>=<authorized connection> dotnet test tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests.csproj -c Release --nologo -v:minimal` | Every mode reports `383 passed, 16 skipped, 0 failed` (399 total) across `AdHocQuerySplittingQueryTests`, `AdHocManyToManyQueryTests`, `AdHocQueryFiltersQueryTests`, `AdHocNavigationsQueryTests`, `AdHocAdvancedMappingsQueryTests`, `AdHocComplexTypeQueryTests`, `AdHocMiscellaneousQueryTests`, `ToSqlQueryTests`, `OwnedEntityQueryTests`, `SharedTypeQueryTests`, `NonSharedPrimitiveCollectionsQueryTests`, `OperatorsQueryTests` and `EntitySplittingQueryTests` (114/114 passed in each mode). The project creates and drops one `efq_<mode>_<store>` schema per store; cleanup check found zero `efq_%` schemas in appdb/appdb_a/appdb_b/appdb_c/appdb_d. Logs: `artifacts/evidence/queryspec-pg-all.log`, `queryspec-a-all.log`, `queryspec-b-all.log`, `queryspec-c-all.log`, `queryspec-d-all.log` |
-| CI workflow local validation | `python -c "import yaml; ..."` on `.github/workflows/ci-cd.yml`; `dotnet pack ... -p:PackageVersion=10.0.0-ci.1.1 -o artifacts/ci-test`; `./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 -PackagePath artifacts/ci-test/Sharp.OpenGauss.EntityFrameworkCore.10.0.0-ci.1.1.nupkg -ExpectedVersion 10.0.0-ci.1.1 -ExpectedSourceRevision <HEAD> -RunConsumer` | YAML parsed with jobs `verify` and `publish`; prerelease package shape and isolated consumer passed for PG/A/B/C/D (`PACKAGE_SHAPE_OK version=10.0.0-ci.1.1`, `PACKAGE_CONSUMER_OK`); source revision matched the packed nuspec commit. Logs `artifacts/evidence/ci-pack-prerelease.log`, `ci-verify-prerelease.log`. No remote GitHub Actions run, tag or publish was performed |
-| Manual feature-probe DDL | `dotnet run --project samples/OpenGaussProviderFeatureProbe -c Release -- --dry-run --mode all` | `60 passed, 0 failed` (12 scenarios x PG/A/B/C/D): model building and `GenerateCreateScript` for relationships, owned/split, TPH/TPT/TPC and the scalar-type matrix. Log: `artifacts/evidence/sample-feature-probe-dry-run.log` |
-| Manual migration-sample generation | `./samples/OpenGaussProviderValidation/Run-Migrations.ps1 -Mode All -GenerateOnly` | `PASS PG/A/B/C/D` generated migrations, snapshot and forward/idempotent/rollback SQL under `artifacts/sample-migrations-*/`. Log: `artifacts/evidence/sample-migrations-generate-all.log`. Live sample runs are pending externally injected `OPENGAUSS_TEST_CONNECTION_STRING*` variables |
-| Manual feature-probe live | `OPENGAUSS_TEST_CONNECTION_STRING_<MODE>=<authorized connection> dotnet run --project samples/OpenGaussProviderFeatureProbe -c Release -- --mode <PG/A/B/C/D>` (also `--sync` on PG) | `12 passed, 0 failed` for every mode PG/A/B/C/D: relationships/keys, owned/split, TPH/TPT/TPC, full scalar/array/default matrix, LINQ grouping/paging, named filters/tracking, raw SQL, bulk DML, concurrency and savepoints; cleanup verified with zero `EFG_%` tables left. Logs: `artifacts/evidence/sample-live-pg.log`, `sample-live-a.log`, `sample-live-b.log`, `sample-live-c.log`, `sample-live-d.log`, `sample-live-pg-sync.log` |
-| Manual migration-sample live | `OPENGAUSS_TEST_CONNECTION_STRING_<MODE>=<authorized connection> ./samples/OpenGaussProviderValidation/Run-Migrations.ps1 -Mode <PG/A/B/C/D>` | `PASS` for all modes PG/A/B/C/D: apply initial migration, insert row, upgrade and preserve data, rollback upgrade, reapply twice, roll back to zero, cleanup. Logs: `artifacts/evidence/sample-live-migrations-pg.log`, `sample-live-migrations-a.log`, `sample-live-migrations-b.log`, `sample-live-migrations-c.log`, `sample-live-migrations-d.log` |
-
-The live scenario provisions its own four test tables after dropping only those known test table names, verifies first `EnsureCreatedAsync` and idempotent second call, rejects a deliberately mismatched compatibility mode without leaving the connection open, opens and closes with a `CompatibilityMode=Auto` connection string while the provider's configured mode matches the server-resolved mode in each of PG/A/B/C/D, round-trips a serial primary key and scalar/array/binary/temporal values, runs translated filters including primitive-array `Contains`, `ExecuteUpdate` with an EF10 lambda setter and `ExecuteDelete`, exercises a parent/child graph, savepoint rollback/release/commit with continued work, unique-key failure rollback with `DbUpdateException.Entries` and preserved connector SQLSTATE `23505`, explicit `UseTransaction` rollback and commit ownership with connection cleanup, local `TransactionScope` rollback and commit with EF save/query and connection cleanup, and pre-canceled query/transaction tokens. Database creator checks cover existing dedicated databases (`ExistsAsync` and `CanConnectAsync` true, empty `HasTablesAsync` false, true after `EnsureCreatedAsync`), a missing database (`ExistsAsync`/`CanConnectAsync` false, `EnsureCreatedAsync` throws `NotSupportedException`, connection closed without creating anything), authentication failure (wrong password propagates SQLSTATE `28P01` from `ExistsAsync`, `CanConnectAsync` false, connection closed), and network failure (closed local port propagates from `ExistsAsync`, `CanConnectAsync` false, connection closed) in all five modes. Optional PG fixture checks use `OPENGAUSS_TEST_PERMISSION_CONNECTION_STRING` (database owned outside `appuser` with schema usage but no create): `CanConnectAsync` true but `EnsureCreatedAsync` preserves SQLSTATE `42501`, writes no tables and closes the connection; and `OPENGAUSS_TEST_DELETE_CONNECTION_STRING` (dedicated throwaway database): `EnsureDeletedAsync` returns true, drops the database, second call returns false, connection closed. README and repository guidelines warn that `EnsureDeleted` follows EF destructive semantics and may drop the target database. Cancellation additionally covers a pre-canceled `OpenConnectionAsync`, in-flight read cancellation of an EF `SqlQueryRaw` using `pg_sleep(5)` at 150 ms, and in-flight write cancellation of a slow `ExecuteSqlRawAsync` update; both in-flight operations throw `OperationCanceledException`, leave the connection closed and reusable, and the canceled write leaves the target row unchanged. Set-based DML additionally covers a null predicate (`Note == null` update and delete), a non-matching concurrency predicate update returning zero rows without changing data, returned affected-row counts, readback after update, and an unsupported `EF.Functions.Collate` setter failing with `InvalidOperationException`; EF8/9 expression-tree setter APIs predate this branch and are not applicable here. Explicit `BeginTransactionAsync(IsolationLevel.ReadCommitted)` observes `current_setting('transaction_isolation') = 'read committed'` and commits a row in all five modes; READ COMMITTED is the only isolation level claimed by this evidence. `BeginTransactionAsync` with a pre-canceled token throws `OperationCanceledException`, leaves the connection closed, and the context executes a subsequent query successfully. Local ambient transactions are declared supported by the provider (`SupportsAmbientTransactions => true`) and enlisted through the Connector; distributed transaction promotion is unsupported and is not part of this provider's contract. A separate graph context creates parent/child, many-to-many link, item and tag tables plus a check constraint, then loads a parent with children and an item with tags, removes a child (orphan delete), adds a replacement child, updates parent/item names, removes one tag link and adds a new tag in one `SaveChangesAsync`; a second transaction inserts a row violating the check constraint, asserts `DbUpdateException.Entries.Count == 1`, connector SQLSTATE `23514`, rollback and no leftover row. Runtime seeding hooks are also exercised: `UseAsyncSeeding` runs after the first `EnsureCreatedAsync` (`operationsPerformed=true`), runs again with `false` when no store changes occur, cancellation raised inside seeding propagates with transaction rollback, seeding errors propagate without committing and close the connection, and synchronous `UseSeeding` runs on `EnsureCreated`; EF Core 8 predates these APIs and is not applicable to this branch. Diagnostics are exercised against real commands: default `LogTo` output is captured and contains neither a query parameter value nor the connection password, `EnableSensitiveDataLogging` makes EF log the parameter value under EF control, and a `DbCommandInterceptor` observes sync/async reader and non-query execution before connection close; existing checks cover SQLSTATE `23505` exception chains, `DbUpdateException.Entries`, count/entries assertions and `OperationCanceledException` propagation. It then invokes the design-time `IDatabaseModelFactory` against the real catalogs, checking filtered and unfiltered table discovery (four test tables only), serial `ValueGenerated.OnAdd` metadata and array store types. Finally it generates an idempotent migration script through `IMigrator`, applies the in-assembly migration (custom history table, serial key insert), confirms the history row, rolls back to migration `0`, confirms history cleanup and table removal, and exercises an explicit sequence-backed key model (`HasSequence`, `HasDefaultValueSql("nextval('gaussdb.live_sequence_seq')")`, database-generated key read back, transaction rollback and commit) in a separate context created with `IRelationalDatabaseCreator.CreateTablesAsync()`; `dotnet ef` CLI/bundle tooling is covered by the separate CLI run below. Optional HiLo value generation is not implemented and is not claimed. Temporary databases `eflive_pg`, `eflive_a`, `eflive_b`, `eflive_c`, `eflive_d`, `eflive_perm` and `eflive_delete` were created for this run (the delete fixture is dropped by the test) and all remaining databases dropped after the run; credentials and connection strings are not recorded. The final matrix rerun after the mapping and specification-test changes reported `passed=161 failed=0 skipped=0` in PG (with optional permission/delete fixtures enabled) and `passed=149 failed=0 skipped=2` in each of A/B/C/D (the two optional PG-only fixtures explicitly skipped); every temporary database was dropped again. Live results exposed and fixed provider issues: table existence must check only ordinary/partitioned tables in `current_schemas(false)`; openGauss requires `unnest(...) AS alias(unnest)`; B mode uses `CONCAT(...)` instead of `||` for string concatenation and `numeric` defaults to `(10,0)` so unconstrained decimal maps to `numeric(38,18)`; A mode `date` is timestamp-without-time-zone so `DateOnly` uses a timestamp mapping with a DateOnly/DateTime converter; A mode treats an empty string as NULL, so check-constraint tests use a non-empty violating value to obtain SQLSTATE `23514`; reverse engineering must read sequences from `pg_class`/`pg_sequence_parameters` with text casts (the `information_schema.sequences` path failed on openGauss internal `pg_type` and `int16` values) and exclude openGauss system schemas plus B-mode `performance_schema` and public system views; migration history existence cannot use `to_regclass` on this openGauss build and now checks `pg_class`/`pg_namespace` for the configured table and current or explicit schema; the model now registers a maximum identifier length of 63 so EF truncates generated constraint names before DDL instead of openGauss silently truncating two long many-to-many foreign-key names to the same duplicate; `EnsureDeleted` now clears the target connection pool before `DROP DATABASE` because an idle pooled connection caused SQLSTATE `55006` ("database is being accessed by other users") on the real server. Manual sample runs exposed two additional provider issues fixed in this increment: EF Core 10 split queries keep the root reader open while collection queries run, so the provider now buffers split-query result sets because the Connector allows one active command per connection (`OpenGaussQueryCompilationContext.IsBuffering`); B-mode TPC union projections contained untyped `NULL` columns that openGauss resolved as `text`, causing `InvalidCastException` when materializing missing derived properties, so the query SQL generator now emits `CAST(NULL AS <store type>)` for typed null constants. Unit tests `QuerySplittingTests` and `AdvancedMappingTests.Tpc_union_casts_untyped_nulls_to_property_store_types` cover both fixes.
-
-The opt-in `QuerySpecificationTests` project runs official query/store-backed families through a dedicated `RelationalTestStore` that creates and drops a mode-specific schema per store. Every mode reported `383 passed, 16 skipped, 0 failed` (399 total) in the final run, including the added `EntitySplittingQueryTests` family at 114/114 passed per mode; zero `efq_%` schemas remained in appdb/appdb_a/appdb_b/appdb_c/appdb_d after cleanup. The 16 skips per mode are two upstream `ConditionalFact` skips (`SaveChangesAsync_accepts_changes_with_ConfigureAwait_true` and `Parameter_with_inferred_value_converter`) plus documented provider boundaries: nonzero-offset `DateTimeOffset` parameters/arrays, SQL Server `datetime` UDF/complex-type store types, JSON scalar/owned collections, the EF 10.0.0 owned-projection tie ordering, a local-`DateTimeKind` official seed, two raw-SQL tests with unquoted mixed-case identifiers that are not usable on PostgreSQL-compatible identifier folding, and four `OperatorsQueryTests` cross-join cases blocked by Connector issue CONN-ISSUE-09. Temporal precision 7 rows are not skipped; they assert the provider's `ArgumentOutOfRangeException` boundary for `DateTime`/`TimeSpan`. Official query tests exposed and fixed three provider issues in this increment: `FindMapping(typeof(int))` now returns an `IntTypeMapping` subclass (`OpenGaussIntTypeMapping`) so EF10's `SqlNullabilityProcessor` ordering-column cast succeeds; primitive-array mappings now compose a provider array converter for converted element mappings (enum arrays and A-mode `DateOnly[]`); and nested bitwise-not/negation unary SQL is parenthesized so openGauss receives `~(-(...))` instead of invalid `~-`. B-mode `interval` precision is now emitted as plain `interval` because the server rejects `interval(n)` and `interval second(n)` truncates day/hour fields; this B-mode boundary is documented and covered by `MappingParameterTests.B_mode_interval_precision_uses_supported_syntax`. The new unit tests `NativeArrayTests` enum/DateOnly array assertions, `MappingParameterTests` int-mapping/B-interval assertions and `QuerySqlAdvancedTests.Nested_bitwise_not_and_negation_are_parenthesized` cover these changes. CONN-ISSUE-09 is recorded in [opengauss-connector-issues.md](opengauss-connector-issues.md) with a direct public-API reproduction; the provider does not bypass the Connector boundary. The CI workflow `.github/workflows/ci-cd.yml` now mirrors the `efcore.oceanbase` structure, and local validation parsed its YAML and verified a prerelease `10.0.0-ci.1.1` pack plus isolated consumer with `-ExpectedVersion`/`-ExpectedSourceRevision`; remote GitHub Actions, tags and publishing were not executed.
-
-The isolated `PackageConsumer` restored from the local packed feed plus public NuGet was also run live in all five modes against temporary dedicated databases: it dropped only its known test tables, ran `EnsureCreatedAsync`, applied an in-assembly migration with a custom history table, inserted and read back a serial key, rolled back to migration `0`, then exercised CRUD and transaction rollback on its `Items` table; logs `artifacts/evidence/consumer-live-{pg,a,b,c,d}.log`. Tag/CI execution of the consumer remains pending for PKG-04.
-
-An isolated CLI project restored the same packed provider plus public NuGet and `Microsoft.EntityFrameworkCore.Design` (pinning the fixed `System.Security.Cryptography.Xml` 10.0.16), with no project references, under the ignored `artifacts/tooling-consumer/`. Using `dotnet ef` 10.0.15 it ran `migrations add InitialCreate` (emitting the serial annotation, `character varying(120)` and `numeric(18,4)` mappings), `migrations script --idempotent` (guards, history insert, `serial`), `database update` / `update 0`, and `dbcontext scaffold --table gaussdb.OpenGaussProviderCliItems --no-onconfiguring` in PG/A/B/C/D; generated context/entity files compiled with 0 warnings and 0 errors. The PG idempotent script was also applied twice through `gsql` on the live database with history count 1 and table count 1 after re-running. `dotnet ef dbcontext scaffold` requires the provider assembly name `OpenGauss.EntityFrameworkCore` (the package ID `Sharp.OpenGauss.EntityFrameworkCore` is not an assembly name). Live scaffolding exposed a provider mapping validation bug when EF probes `decimal` with `precision=null, scale=4`; `CreateDecimal` now accepts that probe as unconstrained numeric (with bounds still enforced when precision/scale are supplied) and an offline unit test covers it. Logs: `artifacts/evidence/ef-migrations-add-pg.log`, `ef-script-*.log`, `ef-update-*.log`, `ef-rollback-*.log`, `ef-scaffold-*.log`, `ef-idempotent-apply-pg.log`.
-
-The specification project verifies the EF Core 10.0.0 specification package asset, provider model smoke, the official `LoggingTestBase` scenarios (default options, no-tracking, sensitive data logging, and invalid include path errors), the official `EntityFrameworkServiceCollectionExtensionsTestBase` service registration/idempotence/lifetime checks, and the selected official Relational model-builder families `RelationalManyToManyTestBase`, `RelationalNonRelationshipTestBase`, `RelationalOneToManyTestBase`, `RelationalManyToOneTestBase`, `RelationalOneToOneTestBase`, `RelationalInheritanceTestBase` and `RelationalOwnedTypesTestBase`. These run offline through a concrete provider fixture implementing `OpenGaussTestHelpers` (including `OpenGaussLoggingDefinitions`). The final specification run is 613 passed, 2 skipped, 0 failed: `Properties_can_set_row_version` is skipped because openGauss has no rowversion column type and `IsRowVersion` mapping is intentionally unsupported; `Element_types_can_have_precision_and_scale` is skipped because the official test assigns DateTime element precision 12 while openGauss temporal precision is 0..6. Running these official tests exposed and fixed mapping gaps: EF's unbounded string max length `-1` is now accepted (treated as unbounded rather than throwing), multi-dimensional arrays no longer map as primitive collections (one-dimensional arrays remain supported), and the provider fixture now supplies `OpenGaussLoggingDefinitions` so relational model validation casts correctly. Official query/store-backed families are now covered by the separate opt-in `QuerySpecificationTests` project and its live evidence above, not by this offline model-builder suite; EF8/EF9 branches are not started. `dotnet test` was not run on Linux; the workflow is written and locally validated but remote CI is unexecuted. Package consumer live SQL/CRUD mode was later verified in the live section; expanded live acceptance continues as recorded there.
-
-Normal and idempotent SQL script generation paths are covered offline through `IMigrator.GenerateScript` against an in-assembly test migration; CLI/bundle tooling and live application remain pending.
-
-Compiled-model generation is covered offline through the design-time compiled-model generator: generated source is compiled with Roslyn, loaded, and queried through the provider runtime model, including provider annotations and serial value-generation metadata.
-
-Offline model/DDL/query coverage was also added for TPT/TPC inheritance hierarchies, table splitting, and complex properties across all five modes; CRUD/live coverage remains pending for the P1 advanced-mapping feature.
-
-Reverse-engineering catalog parsing is covered offline with a fake catalog connection: tables/views, schema and table filters, serial/identity/default metadata, supported arrays, primary/unique/foreign keys, filtered unique descending indexes, sequences, and reporter warnings for unsupported columns, constraints, and expression indexes. Live scaffold/compile round-trips remain pending for DES-02.
-
-| Purpose | Target command/entry point | Evidence required |
-| --- | --- | --- |
-| Default offline validation | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release -m:1 -nr:false` | Pass/fail/skip summary; no live dependency; logs contain no credentials |
-| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release ...` | Package ID, version, TFM asset, dependency ranges, README/symbol checks |
-| Package-shape validation | Branch `tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1` (exact parameters when the script exists) | Exit code and package manifest; negative probes can fail as expected |
-| Isolated consumer run | With a clean `.nuget` cache and local feed: `dotnet run --project tests/OpenGauss.EntityFrameworkCore.PackageConsumer -c Release` | Runtime output, dependency graph without project references, result summary |
-| Live validation | External `OPENGAUSS_RUN_LIVE_TESTS=1` and mode-specific database variables, then filtered `LiveTests` execution per PG/A/B/C/D | Environment fingerprint (OS/runtime/EF/provider/connector/openGauss/mode/TLS) per mode, authorized cleanup result, pass/fail/skip counts, redacted log artifact path |
-| Tooling validation (P1) | In an isolated directory run `dotnet ef migrations add/script/database update` and `dotnet ef dbcontext scaffold`, then compile/run generated code | CLI/package versions, generated files, success/failure output, cleanup record |
-
-**Live acceptance record template** (one row per real execution; leave blank rather than filling `Passed` without evidence):
-
-| Date | Branch/commit | Provider/connector/EF | Runtime/TFM/OS | openGauss version/mode/deployment | Scope (query/write/migration/etc.) | Result (pass/fail/skip) | Artifact path | Notes |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 / OpenGaussConnector 0.2.0 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, PG (TLS require), temporary dedicated DB plus permission/delete fixtures | Expanded provider, creator existing/missing/auth/network/permission/EnsureDeleted checks, seeding hooks, diagnostics logging/interceptors, set-based DML predicates and rejection, compatibility Auto/mismatch cleanup, pre-open/query/transaction and in-flight read/write cancellation, failure rollback, UseTransaction ownership, TransactionScope, READ COMMITTED isolation, graph many-to-many/orphan/mixed save/check constraint, explicit sequence keys, catalog reverse-engineering and migration apply/rollback scenario | Passed (161 assertions, 0 failed, 0 skipped) | `artifacts/evidence/live-pg-full.log` | Temporary `eflive_*` databases created and dropped; no secrets recorded |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 / OpenGaussConnector 0.2.0 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, A (TLS require), temporary dedicated DB | Same expanded scenario across A-mode semantics | Passed (149 assertions, 0 failed, 2 skipped: optional PG-only fixtures) | `artifacts/evidence/live-a-full.log` | Temporary `eflive_a` created and dropped; no secrets recorded |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 / OpenGaussConnector 0.2.0 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, B (TLS require), temporary dedicated DB | Same expanded scenario across B-mode semantics | Passed (149 assertions, 0 failed, 2 skipped: optional PG-only fixtures) | `artifacts/evidence/live-b-full.log` | Temporary `eflive_b` created and dropped; no secrets recorded |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 / OpenGaussConnector 0.2.0 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, C (TLS require), temporary dedicated DB | Same expanded scenario across C mode | Passed (149 assertions, 0 failed, 2 skipped: optional PG-only fixtures) | `artifacts/evidence/live-c-full.log` | Temporary `eflive_c` created and dropped; no secrets recorded |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 / OpenGaussConnector 0.2.0 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, D (TLS require), temporary dedicated DB | Same expanded scenario across D mode | Passed (149 assertions, 0 failed, 2 skipped: optional PG-only fixtures) | `artifacts/evidence/live-d-full.log` | Temporary `eflive_d` created and dropped; no secrets recorded |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 / OpenGaussConnector 0.2.0 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, PG/A/B/C/D (TLS require), temporary dedicated DBs | Final expanded live matrix including `LIVE_RETRY_OK` after an injected transient IO-wrapped connector exception; optional permission/delete fixtures skipped | Passed (151 assertions, 0 failed, 2 skipped in each mode; retry `attempts=2 retried=1`) | `artifacts/evidence/live-pg-final.log`, `live-a-final.log`, `live-b-final.log`, `live-c-final.log`, `live-d-final.log` | Temporary `eflive_*` databases dropped; no secrets recorded |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 (packed) / OpenGaussConnector 0.2.0 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, PG/A/B/C/D (TLS require), temporary dedicated DBs | Isolated `PackageConsumer` from packed feed: EnsureCreated, migration apply/history/rollback, CRUD, transaction rollback | Passed (5/5) | `artifacts/evidence/consumer-live-pg.log`, `consumer-live-a.log`, `consumer-live-b.log`, `consumer-live-c.log`, `consumer-live-d.log` | Temporary `eflive_*` databases created and dropped; no secrets recorded |
-| 2026-12-22 | `efcore/10.0` working tree | EF 10.0.0.0 / provider 10.0.0 (packed) / OpenGaussConnector 0.2.0 / dotnet-ef 10.0.15 | .NET 10.0.14 SDK 10.0.403 / net10.0 / Windows NT 10.0.26300.0 | openGauss 7.0.0 LTS build 2397a86f, PG/A/B/C/D (TLS require), temporary dedicated DBs | Isolated packed-provider CLI: migrations add, idempotent script, update/rollback, scaffold and compile | Passed (5/5) | `artifacts/evidence/ef-migrations-add-pg.log`, `ef-script-{pg,a,b,c,d}.log`, `ef-update-{pg,a,b,c,d}.log`, `ef-rollback-{pg,a,b,c,d}.log`, `ef-scaffold-{pg,a,b,c,d}.log`, `ef-idempotent-apply-pg.log` | Temporary `eflive_*` databases created and dropped; generated scaffold had no connection string; no secrets recorded |
-
-## 4. Blockers, Risks and Open Questions
-
-| ID | Item | State | Impact | Next step / owner |
-| --- | --- | --- | --- | --- |
-| Q1 | Confirm package ID `Sharp.OpenGauss.EntityFrameworkCore`, assembly/provider name `OpenGauss.EntityFrameworkCore`, `UseOpenGauss` in `Microsoft.EntityFrameworkCore`, `OpenGaussDbContextOptionsBuilder` in `OpenGauss.EntityFrameworkCore.Infrastructure`, and design-time namespace `OpenGauss.EntityFrameworkCore.Design` | Open | Affects public API and first publish; renaming later is costly | Review design §3.1/D4; repository maintainer confirms; re-check NuGet ID before publishing |
-| Q2 | Confirm whether a non-public internal `cocosip/efcore.opengauss` baseline with established names/namespaces exists | Open | An existing baseline may dictate naming/modules/compatibility conventions | User provides repository/specification or confirms this design is authoritative |
-| Q3 | Compatibility mode scope | Closed (2026-12-21): user confirmed all openGauss compatibility modes must be adapted together in one provider, not developed separately per mode | D3 updated; mode-aware SQL/type/DDL and tests are P0 across PG/A/B/C/D | No separate mode branch/project; live environments for every mode still tracked in Q4 |
-| Q4 | Provide authorized openGauss 7.0.0 LTS test databases for PG, A, B, C and D, cleanup scope and secret injection | Partially resolved (2026-12-22): authorized PG/A/B/C/D test databases available; temporary dedicated databases were created on demand, passed the expanded provider scenario and were dropped | Expanded provider CRUD/query/type/transaction coverage can run live; migration locks, reverse engineering, CLI tooling and broader live families still need execution | Use the operator-provided test environment with dedicated temporary databases and explicit cleanup; never print secrets or commit connection strings |
-| Q5 | Connector NuGet baseline: public feed has `0.1.0` and `0.2.0`; local docs/reference repo still mention `0.5.0` | `0.2.0` adopted on `efcore/10.0` as the exact pin `[0.2.0]`; later connector versions remain a separate upgrade | Restore/API availability and upgrade path | Keep exact `[0.2.0]` on this branch; adopt any newer connector only through an explicit branch upgrade and retest |
-| Q6 | Migration lock, transactional DDL rollback, isolation levels, `RETURNING` and batch semantics on openGauss are not yet verified in provider scenarios | To verify (R6) | Cannot claim support before evidence; may need alternative SQL | DEF-02/TXN-01/UPD-01/02 add failing tests and live evidence; update design/inventory with results |
-| Q7 | EF8/EF9 upstream support ended 2026-11-10 and older test/tooling packages remain in maintenance | Known constraint (R9) | Security patches and tooling availability | Each branch pins verified patch versions and records them; rerun its gate on upgrades |
-| Q8 | Dual-OS CI, NuGet Trusted Publishing, repository and package ID configuration are not established | Not started (BASE/CI/REL tasks) | Affects M5 release but not offline development | CI-01/CI-02; maintainer configures OIDC before release; explicit authorization is required before any push, tag or publish |
-| Q9 | Connector ADO.NET findings from the initial review, corrected by the connector session's source/live review, plus CONN-ISSUE-09 found by the official query-spec run | Corrected: CONN-ISSUE-01..04/06/07 were real defects/gaps and are fixed in published `OpenGaussConnector` 0.2.0; CONN-ISSUE-05/08 were inaccurate as connector blockers (public resolver-factory API exists; arrays were already supported). CONN-ISSUE-09 is a new open 0.2.0 defect: integer/long result columns are corrupted for multi-table nested-loop/cross joins in PG mode | `OpenGaussConnector` 0.2.0 is published and adopted by this branch; offline tests/pack/consumer pass against 0.2.0. Provider-side simple primitive array columns and `EF.Parameter(array)` map/generate DDL and translate through `unnest(...)` with explicit `T[]` `DataTypeName` metadata across all five modes, and live array semantics now pass in PG/A/B/C/D; nested arrays remain deferred. The four affected official `OperatorsQueryTests` scenarios are skipped pending a Connector fix | See [opengauss-connector-issues.md](opengauss-connector-issues.md); Connector maintainer fixes CONN-ISSUE-09; remaining P0 acceptance continues |
-
-P2/deferred capabilities (openGauss 6.0.6, modes outside Connector's `PG/A/B/C/D` enum, native arrays/JSON/object types/spatial types, `COPY`, `DbDataSource` overloads, multi-row SQL batching, stored-procedure mapping, precompiled queries/AOT, distributed transactions, catalog/reflection bypasses) are not active tasks. Compatibility modes PG/A/B/C/D are active P0 scope and must be adapted together in the same provider. If requirements change, modify design §1.3 and the inventory deferred table first, then add new task and feature IDs.
-
-## 5. Change Log
-
-| Date | Change | Impact |
-| --- | --- | --- |
-| 2026-12-21 | Initial design baseline; established three-branch work breakdown, milestones, evidence template, risk tracking and feature ID traceability | No provider code; every implementation, test, live and release checkbox remains unchecked |
-| 2026-12-21 | v1.1 walkthrough: fixed public namespace/identity table; defined EF10-first-per-increment 10 -> 9 -> 8 order and branch bootstrap; added MOD-01/02, SCH-02, MIG-06/07, QRY-11, TXN-03; corrected feature totals to 54 (47 P0, 7 P1) | Pending implementation; M0 documentation baseline complete, M1–M5 not started |
-| 2026-12-21 | v1.2 progress tracking: added explicit milestone checkboxes and DOC-01–03, all checked; made in-place checkbox/evidence update the only way to mark work complete and restricted the Change Log to baseline/scope revisions | M0 `[x]`; M1–M5 and every implementation/test/release task remain `[ ]` |
-| 2026-12-21 | v1.3 scope revision from user: all openGauss compatibility modes PG/A/B/C/D are in scope together in one provider per EF branch; mode is a first-class provider option/validation and SQL generation (including B backtick quoting) is mode-aware. MIG-03 lock semantics corrected to EF's transaction-scoped connection lifecycle | Design/inventory/progress updated; no task checkbox marked complete until code/tests/evidence exist |
+- Default tests and the default solution stay offline. Live tests require external opt-in
+  environment variables and authorized, cleanable objects; never commit credentials.
+- A test result records the provider/EF/Connector/runtime/server versions and pass/fail/skip
+  counts. Skipped or unexecuted checks are never reported as passes.
+- Update feature state in the inventory only with corresponding code and evidence; update
+  release gates here. Keep raw logs under `artifacts/` and do not add duplicate status files.
+- No push, tag or package publish without explicit user authorization.
