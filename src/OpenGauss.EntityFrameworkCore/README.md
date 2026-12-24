@@ -12,8 +12,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 8.0.0
 ```
 
 Target framework: `net8.0`. EF Core dependency: `[8.0.0, 9.0.0)`.
-`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 9 and 10 are implemented on
-`efcore/9.0` and `efcore/10.0` with their own branch evidence. See the
+`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 9 and 10 are released on
+`efcore/9.0` and `efcore/10.0` as `9.0.0` (tag `v9.0.0`) and `10.0.0` (tag `v10.0.0`)
+with their own branch evidence. See the
 [root README](../../README.md) for branch status.
 
 ## Configure
@@ -209,10 +210,14 @@ update/rollback/scaffold-compile in PG/A/B/C/D; live migration sample PASS and f
 probe 60/60. The clean-clone release walkthrough on 2026-12-24 re-verified audited offline
 tests (245/0/0), pack/isolated offline consumer (5/5 modes), base live provider matrix
 (192/0/2 per mode), query-spec (179/10/0 per mode), and samples dry-run/live (probe 60/0;
-migration sample PASS all modes). Remote Windows/Linux GitHub Actions CI run `51505859355`
-passed on `e0febfc` with the `efcore.oceanbase`-aligned workflow. **The branch is
-release-ready at `8.0.0`; tag `v8.0.0`, tag-run consumer and NuGet publication remain
-pending explicit authorization.** EF9/10 separate evidence does not replace EF8 acceptance.
+migration sample PASS all modes). Remote Windows/Linux GitHub Actions branch CI run
+`51521677999` passed on `5cc2ae1` with the `efcore.oceanbase`-aligned workflow. Tag
+`v8.0.0` passed tag workflow run `51532004258` (attempt 2): Release tests, pack/shape
+validation, isolated package consumer in PG/A/B/C/D, artifact upload and NuGet Trusted
+Publishing publish. **`Sharp.OpenGauss.EntityFrameworkCore` `8.0.0` is published on
+NuGet; the published package matches the tagged CI artifact entry-for-entry, with only
+NuGet's added `.signature.p7s` differing.** EF9/10 separate evidence does not replace EF8
+acceptance.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),

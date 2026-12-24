@@ -1,5 +1,11 @@
 # openGauss Entity Framework Core provider
 
+[![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/8.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
+[![NuGet](https://img.shields.io/nuget/v/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
+[![NuGet downloads](https://img.shields.io/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
+[![OpenGaussConnector](https://img.shields.io/nuget/v/OpenGaussConnector.svg?label=OpenGaussConnector)](https://www.nuget.org/packages/OpenGaussConnector/)
+[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+
 Entity Framework Core provider for openGauss 7.0.0 LTS single-node deployments, built on the
 public [OpenGaussConnector](https://www.nuget.org/packages/OpenGaussConnector) ADO.NET API.
 It supports the **PG, A, B, C and D** compatibility modes in one provider package and one
@@ -21,14 +27,18 @@ migration sample PASS and feature probe 60/60; plus **245 offline tests passed /
 re-verified audited offline tests, pack/isolated consumer, official query-spec, base live
 provider matrix, sample probe (60/0 dry-run and live) and migration sample (PASS
 generate-only and live) against fresh PG/A/B/C/D databases. Commit `e0febfc` passed remote
-Windows/Linux GitHub Actions CI (run `51505859355`) with the `efcore.oceanbase`-aligned
-workflow. **The branch is release-ready; the authorized `v8.0.0` tag and NuGet publication
-remain pending, and no package has been published yet.**
+Windows/Linux GitHub Actions CI (run `51505859355`); branch head `5cc2ae1` passed both
+operating systems in run `51521677999` with the `efcore.oceanbase`-aligned workflow. Tag
+`v8.0.0` passed tag CI run `51532004258` (attempt 2): Release tests, pack and package-shape
+validation, the isolated package consumer in PG/A/B/C/D, artifact upload and the NuGet
+Trusted Publishing publish job. **`Sharp.OpenGauss.EntityFrameworkCore` `8.0.0` is
+published on NuGet; the published package matches the tagged CI artifact entry-for-entry,
+with only NuGet's added `.signature.p7s` differing.**
 
 This is a first-release scope claim, not "all of EF Core" or "all openGauss
 capabilities". The [feature inventory](docs/efcore-opengauss-feature-inventory.md)
-records **66 Verified / 1 Implemented / 1 Not applicable on EF8 / 1 Not started** features;
-PKG-04 awaits the tag-run consumer and PKG-09 is release execution. EF Core 8 includes JSON-backed jagged arrays
+records **68 Verified / 1 Not applicable on EF8 (MIG-07)** features; PKG-04 tag-run
+consumer and PKG-09 release execution are closed. EF Core 8 includes JSON-backed jagged arrays
 (`T[][]`), native enum/composite/domain mappings, a stored-procedure/function scaffolder
 extension, EF bulk copy over Connector binary COPY and automatic database/schema creation
 in `EnsureCreated`. **Multiranges, PostGIS, precompiled/AOT, EF multiplexing, distributed
@@ -46,9 +56,18 @@ available, and compiled models require public mapping types with static `Default
 EF Core 8's NuGet specification package omits the source-only ModelBuilder test bases;
 provider model/DDL/CRUD tests cover that family on this branch.
 
-EF Core 9 on `efcore/9.0` and EF Core 10 on `efcore/10.0` are implemented and verified on
-their own branches with separate local/live/sample evidence and Windows/Linux CI; their
-authorized tag/publish execution remains pending.
+EF Core 9 on `efcore/9.0` (release `9.0.0`, tag `v9.0.0`, tag run `51532005359`) and
+EF Core 10 on `efcore/10.0` (release `10.0.0`, tag `v10.0.0`, tag run `51532005014`) are
+independently released on their own branches with separate local/live/sample evidence,
+Windows/Linux CI and published NuGet packages.
+
+## Packages
+
+| Package | Version | Purpose |
+| --- | --- | --- |
+| `Sharp.OpenGauss.EntityFrameworkCore` | [![NuGet](https://img.shields.io/nuget/v/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/) | EF Core provider for openGauss PG/A/B/C/D. |
+| `OpenGaussConnector` | [![NuGet](https://img.shields.io/nuget/v/OpenGaussConnector.svg)](https://www.nuget.org/packages/OpenGaussConnector/) | ADO.NET connector dependency (pinned exact `[0.2.2]`). |
+| `OpenGaussConnector.NodaTime` | [![NuGet](https://img.shields.io/nuget/v/OpenGaussConnector.NodaTime.svg)](https://www.nuget.org/packages/OpenGaussConnector.NodaTime/) | NodaTime type plugin dependency (pinned exact `[0.2.2]`). |
 
 ## Install
 
@@ -58,9 +77,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 8.0.0
 
 | EF Core major | Release version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
-| 10 | 10.0.0 | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; branch-local offline/live/sample evidence and Windows/Linux CI passed; release-ready; tag/publish pending |
-| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live/sample evidence and Windows/Linux CI passed; release-ready; tag/publish pending |
-| 8 | 8.0.0 (this branch) | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live/sample evidence and Windows/Linux CI passed; release-ready; tag/publish pending |
+| 10 | 10.0.0 | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — released from tag `v10.0.0`; tag CI run `51532005014` verify+publish passed; published on NuGet |
+| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — released from tag `v9.0.0`; tag CI run `51532005359` verify+publish passed; published on NuGet |
+| 8 | 8.0.0 (this branch) | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — released from tag `v8.0.0`; tag CI run `51532004258` verify+publish passed; published on NuGet |
 
 `OpenGaussConnector` is pinned to exact `[0.2.2]` on `efcore/8.0` (and on the other EF
 major branches). Each EF major is a

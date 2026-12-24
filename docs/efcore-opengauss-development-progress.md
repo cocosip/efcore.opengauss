@@ -14,18 +14,22 @@ the [design baseline](efcore-opengauss-design.md).
 
 ## 1. Current Status
 
-- **EF Core 8 port is implemented and verified against a real openGauss 7.0.0 LTS
-  instance.** The branch was created from `master` and ports the EF Core 9 provider branch
-  and EF10 design to `net8.0` and EF Core 8 APIs. The branch is **release-ready at
-  version `8.0.0`**; the authorized `v8.0.0` tag and NuGet publication remain pending.
+- **EF Core 8 `8.0.0` is released** against a real openGauss 7.0.0 LTS instance. Tag
+  `v8.0.0` points at branch commit `5cc2ae1`. Tag workflow run `51532004258` (attempt 2)
+  passed on `windows-latest`: Release tests, pack and package-shape verification, the
+  isolated package consumer in PG/A/B/C/D, artifact upload and the NuGet Trusted
+  Publishing `publish` job. `Sharp.OpenGauss.EntityFrameworkCore` `8.0.0` is published on
+  NuGet; the published package matches the tagged CI artifact entry-for-entry, with only
+  NuGet's added `.signature.p7s` differing. Branch head `5cc2ae1` passed Windows/Linux
+  branch CI in run `51521677999`.
 - **Offline:** default solution builds with 0 warnings / 0 errors and passes
   **245 passed / 0 failed / 0 skipped** (unit 219, functional 17, specification 9). Packed
   `Sharp.OpenGauss.EntityFrameworkCore.8.0.0` (`lib/net8.0`, EF Core `[8.0.0, 9.0.0)`,
   exact `OpenGaussConnector [0.2.2]`, walkthrough build nupkg 91456 bytes / snupkg 32594 bytes) passes
   shape and isolated offline consumer checks in PG/A/B/C/D; `dotnet-ef` 8.0.34
-  generate-only and sample dry-run pass. Commit `e0febfc` passed remote Windows/Linux
-  GitHub Actions CI (run `51505859355`) with the `efcore.oceanbase`-aligned workflow; no
-  tag or NuGet package has been published.
+  generate-only and sample dry-run pass. Branch head `5cc2ae1` passed remote Windows/Linux
+  GitHub Actions CI (run `51521677999`) with the `efcore.oceanbase`-aligned workflow; tag
+  run `51532004258` passed verify, isolated consumer and publish.
 - **Live (real openGauss 7.0.0 LTS build `2397a86f`, PG/A/B/C/D):**
   - Provider live matrix: **PG 199 passed / 0 failed / 1 skipped** (create and delete
     fixtures included; restricted-permission fixture skipped), **A/B/C/D each 192 passed /
@@ -51,20 +55,19 @@ the [design baseline](efcore-opengauss-design.md).
   live modes; migration sample **PASS** in generate-only and live modes (apply, upgrade,
   rollback preserve/reapply, rollback to zero, cleanup). All `efwalk_ef8_*` temporary
   databases were dropped.
-- **Feature state (EF8 branch):** 66 of 69 rows are `Verified`; PKG-04 (tag-run consumer
-  pending) is `Implemented`; MIG-07 is `Not applicable on EF8` (EF9+ `UseSeeding`/
-  `UseAsyncSeeding` API); PKG-09 release execution is `Not started`. See the
+- **Feature state (EF8 branch):** **68 of 69 rows are `Verified`**; MIG-07 is `Not
+  applicable on EF8` (EF9+ `UseSeeding`/`UseAsyncSeeding` API); PKG-04 tag-run consumer
+  and PKG-09 release execution are closed. See the
   [inventory summary](efcore-opengauss-feature-inventory.md#1-status-summary).
-- **Remaining EF8 gates:** the branch is release-ready at `8.0.0`; confirm NuGet Trusted
-  Publishing/OIDC, then push tag `v8.0.0` and publish only with explicit authorization;
-  confirm the tag-run consumer and published artifact. Windows/Linux offline/package CI
-  passed; Linux-side live evidence and the tag/package gates are not yet executed on EF8.
-- **Other branches:** EF Core 9 on `efcore/9.0` is implemented and live-verified
-  (release version `9.0.0`, offline 849/2, live PG 217/1 and A/B/C/D 210/2, query-spec
-  363/8/0 per mode) with Windows/Linux CI; its tag/publish execution is pending. EF Core
-  10 on `efcore/10.0` is implemented and verified (release version `10.0.0`, local/live
-  and Windows/Linux CI); its tag/publish execution remains pending. Branch evidence is
-  not shared.
+- **Release closure:** tag `v8.0.0` at `5cc2ae1` passed tag run `51532004258` (attempt 2)
+  and published `Sharp.OpenGauss.EntityFrameworkCore` `8.0.0` on NuGet; published entries
+  and SHA-256 hashes match the tag CI artifact, with only NuGet's `.signature.p7s` added.
+  Windows/Linux offline/package CI passed; Linux-side live evidence remains the
+  branch-local gap recorded above.
+- **Other branches:** EF Core 9 on `efcore/9.0` released `9.0.0` from tag `v9.0.0` (tag
+  run `51532005359`, offline 849/2, live PG 217/1 and A/B/C/D 210/2, query-spec 363/8/0
+  per mode); EF Core 10 on `efcore/10.0` released `10.0.0` from tag `v10.0.0` (tag run
+  `51532005014`). Both are published on NuGet; branch evidence is not shared.
 - **CI/CD and dependency alignment:** `.github/workflows/ci-cd.yml` mirrors
   `efcore.oceanbase` across the three branches: .NET 10/9/8 SDK setup, Windows/Linux
   Release tests, pack and package-shape validation on push/PR, and tag-only isolated
@@ -166,25 +169,40 @@ stored in evidence logs. All temporary databases created for this EF8 run were d
 
 | Milestone | State | Summary |
 | --- | --- | --- |
-| M1 EF8 vertical slice | Complete locally, live and in remote CI | Offline suite, live matrix, query specs, package/consumer, CLI/scaffold and samples pass; Windows/Linux CI run `51505859355` passed; tag pending |
-| M2 EF9 vertical slice | Implemented and CI verified on `efcore/9.0` | Branch-local offline/live acceptance and Windows/Linux CI run `51505749565` passed; tag/publish execution pending |
-| M3 All-branch core complete | EF10/EF9/EF8 implemented independently | Core verified on all three branches; tag consumer and publish execution remain |
+| M1 EF8 vertical slice | Complete locally, live and in remote CI | Offline suite, live matrix, query specs, package/consumer, CLI/scaffold and samples pass; Windows/Linux CI run `51521677999` passed; tag run `51532004258` verify+publish passed |
+| M2 EF9 vertical slice | Released and CI verified on `efcore/9.0` | Branch-local offline/live acceptance, Windows/Linux CI and tag run `51532005359` verify+publish passed; `9.0.0` published on NuGet |
+| M3 All-branch core complete | Released on all three branches | Core verified on all three branches; tags `v10.0.0`/`v9.0.0`/`v8.0.0` passed tag verify+consumer+publish |
 | M4 Real-database acceptance | EF8 passed | openGauss 7.0.0 LTS PG/A/B/C/D: provider 199/192 and query-spec 179 passed per mode; consumer, CLI and samples pass |
-| M5 Release readiness | Ready for release at `8.0.0`; tag/publish pending | Code, offline, live, samples and pack gates passed; authorized tag-run consumer and publication remain |
+| M5 Release readiness | Complete | Code, offline, live, samples and pack gates passed; tag-run consumer, Trusted Publishing publish and published-artifact verification passed |
 
 ## 3. Release Gates and Remaining Work (EF8)
 
 | Gate / task | State | What remains and done condition |
 | --- | --- | --- |
-| EF8 remote CI | Passed | GitHub Actions run `51505859355` on push to `efcore/8.0` @ `e0febfc`: `verify` jobs on `windows-latest` and `ubuntu-latest` both succeeded (.NET 10/9/8 SDKs, Release tests, pack and `Verify-Package.ps1` shape validation); tag-only consumer and `publish` skipped because the run was not a tag. |
-| PKG-02 / PKG-03 Linux evidence | Passed | Linux and Windows CI run `51505859355` reran the Release default solution and package checks. Live and query-spec acceptance remains local Windows evidence as recorded above. |
+| EF8 remote CI | Passed | Branch run `51521677999` on `efcore/8.0` @ `5cc2ae1`: `verify` on `windows-latest` and `ubuntu-latest` both succeeded (.NET 10/9/8 SDKs, Release tests, pack and `Verify-Package.ps1` shape validation). Tag run `51532004258` @ `v8.0.0`: verify, isolated consumer and publish succeeded. |
+| PKG-02 / PKG-03 Linux evidence | Passed | Linux and Windows CI run `51521677999` reran the Release default solution and package checks. Live and query-spec acceptance remains local Windows evidence as recorded above. |
 | EF8 live acceptance | **Passed (Windows)** | Provider live matrix, query-spec, live package consumer, CLI generate/update/rollback/scaffold and live samples recorded above |
 | EF8 release walkthrough (2026-12-24) | **Passed** | Clean-clone offline 245/0/0, pack/consumer 5/5, QuerySpec 179/10/0 per mode, base live provider 192/0/2 per mode, sample probe 60/0 dry-run+live, migration sample PASS all modes; evidence `walkthrough-ef8-*.log` |
-| Tag-run consumer / PKG-04 | Local/live pass; tag run pending | Tag CI must run the isolated consumer against the exact tagged artifact |
-| PKG-05 workflow | Verified | Run `51505859355` passed Windows/Linux jobs on `e0febfc`; workflow mirrors `efcore.oceanbase` and remains branch-aware for `efcore/8.0` |
-| REL/PKG-09 release execution | Not started | `8.0.0` confirmed unpublished on NuGet; configure NuGet Trusted Publishing/OIDC; tag `v8.0.0` and publish only after explicit authorization |
-| EF9 branch | Implemented and CI passed | Release version `9.0.0`; separate branch/source/tests with branch-local evidence and Windows/Linux CI; `v9.0.0` tag/publish still needs explicit authorization |
-| EF10 branch | Implemented and CI passed | Release version `10.0.0`; separate branch with branch-local evidence and Windows/Linux CI; `v10.0.0` tag/publish and explicit authorization pending |
+| Tag-run consumer / PKG-04 | Verified | Tag run `51532004258` restored and ran the isolated package consumer against the tagged artifact in PG/A/B/C/D; local offline/live consumer checks also passed 5/5 modes |
+| PKG-05 workflow | Verified | Runs `51521677999` (Windows/Linux branch) and `51532004258` (tag verify+publish) passed; workflow mirrors `efcore.oceanbase` and remains branch-aware for `efcore/8.0` |
+| REL/PKG-09 release execution | Verified | Tag `v8.0.0` at `5cc2ae1` passed tag workflow `51532004258` (attempt 2) and published `Sharp.OpenGauss.EntityFrameworkCore` `8.0.0` on NuGet; published entries/hashes match the tag CI artifact, with only NuGet's `.signature.p7s` added |
+| EF9 branch | Released | Tag `v9.0.0` at `374073e`; tag run `51532005359` verify+publish passed; `9.0.0` published on NuGet |
+| EF10 branch | Released | Tag `v10.0.0` at `78b7ce3`; tag run `51532005014` verify+publish passed; `10.0.0` published on NuGet |
+
+### Release execution record (2026-12-24)
+
+1. `Directory.Build.props` already carried `Version` `8.0.0`; the package was absent from
+   NuGet before tagging.
+2. Branch head `5cc2ae1` passed Windows/Linux CI in run `51521677999`.
+3. Tags `v10.0.0`, `v9.0.0` and `v8.0.0` were pushed at their branch heads. Tag runs
+   `51532005014` (EF10, attempt 3), `51532005359` (EF9, attempt 2) and `51532004258` (EF8,
+   attempt 2) passed Release tests, pack/shape validation, isolated PackageConsumer in
+   PG/A/B/C/D, artifact upload and Trusted Publishing publish. The first publish attempts
+   failed with HTTP 401 until the repository's NuGet Trusted Publishing policy was
+   corrected; reruns succeeded.
+4. NuGet flat-container versions `8.0.0`, `9.0.0` and `10.0.0` were downloaded and
+   compared with the tag CI artifacts: every entry and SHA-256 hash matches, except
+   NuGet's added `.signature.p7s`.
 
 ## 4. Evidence and Maintenance Rules
 

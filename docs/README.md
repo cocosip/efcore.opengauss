@@ -27,10 +27,12 @@ scope and the explicit "not implemented yet" list.
   A clean-clone walkthrough on 2026-12-24 re-verified **245/0/0** offline, pack/isolated
   consumer 5/5 modes, query-spec **179/10/0 per mode**, base live provider matrix
   **192/0/2 per mode**, sample probe 60/0 and migration sample PASS in dry-run and live
-  modes. Remote GitHub Actions run `51505859355` on commit `e0febfc` passed on
-  `windows-latest` and `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow.
-- **Feature state:** **66 Verified, 1 Implemented, 1 Not applicable on EF8 (MIG-07), 1 Not
-  started (PKG-09)** — PKG-04 awaits the tag-run consumer; PKG-09 is release execution.
+  modes. Remote GitHub Actions run `51521677999` on commit `5cc2ae1` passed on
+  `windows-latest` and `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow. Tag
+  run `51532004258` (attempt 2) passed Release tests, pack/shape validation, the isolated
+  package consumer in PG/A/B/C/D and the NuGet Trusted Publishing publish job.
+- **Feature state:** **68 Verified, 1 Not applicable on EF8 (MIG-07)** — PKG-04 tag-run
+  consumer and PKG-09 release execution are closed.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT/trimming
@@ -43,12 +45,15 @@ scope and the explicit "not implemented yet" list.
   `UseAsyncSeeding` hooks, and no `PendingModelChangesWarning` rejection (`HasPendingModelChanges`
   detection remains available). EF8's NuGet specification package omits the source-only
   ModelBuilder test bases, so provider model/DDL/CRUD tests cover that family.
-- **Release readiness:** the branch is release-ready at version **`8.0.0`**. What remains
-  is authorization for tag `v8.0.0`/NuGet publication and NuGet Trusted Publishing/OIDC
-  configuration; the tag workflow will run the isolated consumer against the tagged
-  artifact. EF Core 9 (`9.0.0`) on `efcore/9.0` and EF Core 10 (`10.0.0`) on `efcore/10.0`
-  are independently verified with their own evidence and CI; their tag/publish execution
-  also remains pending. See [development progress](efcore-opengauss-development-progress.md).
+- **Release:** version **`8.0.0`** is published on NuGet
+  (`Sharp.OpenGauss.EntityFrameworkCore`) from tag `v8.0.0` at commit `5cc2ae1`. Tag run
+  `51532004258` passed Release tests, pack, package-shape validation, the isolated
+  package consumer in PG/A/B/C/D and the Trusted Publishing publish job; the published
+  package matches the tagged CI artifact entry-for-entry, with only NuGet's added
+  `.signature.p7s` differing. EF Core 9 (`9.0.0`, tag `v9.0.0`, run `51532005359`) and EF
+  Core 10 (`10.0.0`, tag `v10.0.0`, run `51532005014`) are independently published from
+  their own branches and evidence. See
+  [development progress](efcore-opengauss-development-progress.md#3-release-gates-and-remaining-work-ef8).
 
 ## Document ownership
 
