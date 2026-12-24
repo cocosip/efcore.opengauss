@@ -12,8 +12,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 9.0.0
 ```
 
 Target framework: `net9.0`. EF Core dependency: `[9.0.0, 10.0.0)`.
-`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 10 and 8 are implemented on
-`efcore/10.0` and `efcore/8.0` with their own evidence and CI. See the
+`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 10 and 8 are released on
+`efcore/10.0` and `efcore/8.0` as `10.0.0` (tag `v10.0.0`) and `8.0.0` (tag `v8.0.0`)
+with their own evidence and CI. See the
 [root README](../../README.md) for branch status.
 
 ## Configure
@@ -187,11 +188,14 @@ update/rollback/scaffold-compile in PG/A/B/C/D; live migration sample PASS and f
 probe 60/60. The clean-clone release walkthrough on 2026-12-24 re-verified audited offline
 tests (849/0/2), pack/isolated offline consumer (5/5 modes), base live provider matrix
 (210/0/2 per mode), query-spec (363/8/0 per mode), and samples dry-run/live (probe 60/0;
-migration sample PASS all modes). Remote Windows/Linux GitHub Actions CI run `51509258741`
-passed on `bc7d84d` with the `efcore.oceanbase`-aligned workflow. **The branch is
-release-ready at `9.0.0`; tag `v9.0.0`, tag-run consumer and NuGet publication remain
-pending explicit authorization.** EF Core 10/8 separate evidence does not replace EF9
-acceptance.
+migration sample PASS all modes). Remote Windows/Linux GitHub Actions branch CI run
+`51524010554` passed on `374073e` with the `efcore.oceanbase`-aligned workflow. Tag
+`v9.0.0` passed tag workflow run `51532005359` (attempt 2): Release tests, pack/shape
+validation, isolated package consumer in PG/A/B/C/D, artifact upload and NuGet Trusted
+Publishing publish. **`Sharp.OpenGauss.EntityFrameworkCore` `9.0.0` is published on
+NuGet; the published package matches the tagged CI artifact entry-for-entry, with only
+NuGet's added `.signature.p7s` differing.** EF Core 10/8 separate evidence does not
+replace EF9 acceptance.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),
