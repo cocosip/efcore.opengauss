@@ -14,13 +14,14 @@ include **live openGauss PG/A/B/C/D acceptance**: live provider matrix PG 199 pa
 / 0 failed per mode**, packed isolated consumer live in all modes, `dotnet-ef` 8.0.34 live
 update/rollback and scaffold-compile in all modes, live migration sample PASS and feature
 probe 60/60, plus **245 offline tests passed / 0 failed / 0 skipped** (unit 219,
-functional 17, specification 9).
+functional 17, specification 9). Commit `e0febfc` passed remote Windows/Linux GitHub
+Actions CI (run `51505859355`) with the `efcore.oceanbase`-aligned workflow; no tag or
+NuGet package has been published yet.
 
 This is a first-release scope claim, not "all of EF Core" or "all openGauss
 capabilities". The [feature inventory](docs/efcore-opengauss-feature-inventory.md)
-records **63 Verified / 4 Implemented / 1 Not applicable on EF8 / 1 Not started** features;
-PKG-02/PKG-03 await Linux remote CI, PKG-04 awaits the tag-run consumer, PKG-05 awaits
-remote CI and PKG-09 is release execution. EF Core 8 includes JSON-backed jagged arrays
+records **66 Verified / 1 Implemented / 1 Not applicable on EF8 / 1 Not started** features;
+PKG-04 awaits the tag-run consumer and PKG-09 is release execution. EF Core 8 includes JSON-backed jagged arrays
 (`T[][]`), native enum/composite/domain mappings, a stored-procedure/function scaffolder
 extension, EF bulk copy over Connector binary COPY and automatic database/schema creation
 in `EnsureCreated`. **Multiranges, PostGIS, precompiled/AOT, EF multiplexing, distributed
@@ -38,10 +39,10 @@ available, and compiled models require public mapping types with static `Default
 EF Core 8's NuGet specification package omits the source-only ModelBuilder test bases;
 provider model/DDL/CRUD tests cover that family on this branch.
 
-EF Core 9 on `efcore/9.0` is implemented and live-verified in PG/A/B/C/D; remote CI and
-release execution remain pending. EF Core 10 on `efcore/10.0` is implemented and passed
-local plus Windows/Linux remote CI on commit `774771c` (run `51297632920`); its tag/publish
-execution remains pending.
+EF Core 9 on `efcore/9.0` is implemented and live-verified in PG/A/B/C/D; it passed
+Windows/Linux CI run `51505749565` on `5144a11`, with tag/publish execution pending.
+EF Core 10 on `efcore/10.0` is implemented and passed local/live plus Windows/Linux CI run
+`51506001764` on `bcd091d`, with tag/publish execution pending.
 
 ## Install
 
@@ -51,9 +52,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 8.0.0
 
 | EF Core major | Package version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
-| 10 | 10.0.0 | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local and Windows/Linux CI passed; release pending |
-| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; offline and live PG/A/B/C/D verified; remote CI and release pending |
-| 8 | 8.0.0 (current source) | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; offline and live PG/A/B/C/D verified; remote CI and release pending |
+| 10 | 10.0.0 | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local/live and Windows/Linux CI passed; release pending |
+| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
+| 8 | 8.0.0 (current source) | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
 
 `OpenGaussConnector` is pinned to exact `[0.2.2]` on `efcore/8.0` (and on the other EF
 major branches). Each EF major is a

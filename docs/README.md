@@ -23,9 +23,11 @@ scope and the explicit "not implemented yet" list.
   matrix PG 199 passed/1 skipped and A/B/C/D 192 passed/2 skipped; official query-spec
   179 passed/10 skipped/0 failed per mode; `dotnet-ef` 8.0.34 live update/rollback/scaffold
   compile passed in all modes; live migration sample PASS and feature probe 60/60.
-- **Feature state:** **63 Verified, 4 Implemented, 1 Not applicable on EF8 (MIG-07), 1 Not
-  started (PKG-09)** — PKG-02/PKG-03 await Linux remote CI, PKG-04 awaits the tag-run
-  consumer, PKG-05 awaits remote CI; PKG-09 is release execution.
+  Remote GitHub Actions run `51505859355` on commit `e0febfc` passed on `windows-latest`
+  and `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs,
+  Release tests, pack and package-shape validation; tag-only consumer skipped on push).
+- **Feature state:** **66 Verified, 1 Implemented, 1 Not applicable on EF8 (MIG-07), 1 Not
+  started (PKG-09)** — PKG-04 awaits the tag-run consumer; PKG-09 is release execution.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT/trimming
@@ -38,12 +40,11 @@ scope and the explicit "not implemented yet" list.
   `UseAsyncSeeding` hooks, and no `PendingModelChangesWarning` rejection (`HasPendingModelChanges`
   detection remains available). EF8's NuGet specification package omits the source-only
   ModelBuilder test bases, so provider model/DDL/CRUD tests cover that family.
-- **What is left before release:** push `efcore/8.0` (explicit authorization) and confirm
-  the Windows/Linux remote CI and Linux-side evidence; then confirm version/Trusted
-  Publishing/OIDC and run the authorized tag/publish workflow, including the tag-run
-  consumer. EF Core 9 on `efcore/9.0` is locally/live verified with remote CI and release
-  pending; EF Core 10 on `efcore/10.0` passed local and remote CI on `774771c` with
-  tag/publish pending. See
+- **What is left before release:** confirm version `8.0.0` and NuGet Trusted
+  Publishing/OIDC, then run the authorized tag/publish workflow, including the tag-run
+  consumer. EF Core 9 on `efcore/9.0` passed Windows/Linux CI run `51505749565` on
+  `5144a11`; EF Core 10 on `efcore/10.0` passed local/live and run `51506001764` on
+  `bcd091d`; their tag/publish execution remains pending. See
   [development progress](efcore-opengauss-development-progress.md).
 
 ## Document ownership

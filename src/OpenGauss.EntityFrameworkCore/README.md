@@ -205,9 +205,11 @@ passed / 1 skipped and A/B/C/D 192 passed / 2 skipped; official query-spec 179 p
 10 skipped / 0 failed per mode; packed isolated consumer live in PG/A/B/C/D; `dotnet-ef`
 8.0.34 live
 update/rollback/scaffold-compile in PG/A/B/C/D; live migration sample PASS and feature
-probe 60/60. EF8 remote CI/Linux evidence, tag-run consumer and NuGet publication remain
-pending push and explicit authorization. EF9/10 separate evidence does not replace EF8
-acceptance.
+probe 60/60. Remote Windows/Linux GitHub Actions CI run `51505859355` passed on `e0febfc`
+with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs, Release tests, pack and
+package-shape validation; tag-only consumer skipped on push). Tag-run consumer and NuGet
+publication remain pending explicit authorization. EF9/10 separate evidence does not
+replace EF8 acceptance.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),
