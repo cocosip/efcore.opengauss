@@ -5,6 +5,13 @@ live outside the default CI solution and report individual passes and failures i
 They use unique `EFG_` tables in the selected database or schema and clean them up with
 `DROP TABLE ... CASCADE`; use an authorized test database only.
 
+**Release-verified at `10.0.0` (`net10.0`) on 2026-12-24.** In a clean-clone release
+walkthrough on fresh openGauss 7.0.0 LTS PG/A/B/C/D databases, the feature probe passed
+**60/60 dry-run and live** (12 scenarios × 5 modes), and the migration validation sample
+passed **generate-only and live** (apply, insert, upgrade, rollback preserve/reapply
+twice, rollback to zero and cleanup) in all five modes. Evidence is recorded in the
+[development progress](../docs/efcore-opengauss-development-progress.md).
+
 Both projects read the live connection string from environment variables; connection strings
 stay local and are never committed:
 

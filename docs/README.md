@@ -14,18 +14,25 @@ scope and the explicit "not implemented yet" list.
 
 ## Current EF10 status
 
-- **Scope:** `efcore/10.0`, `net10.0`, openGauss 7.0.0 LTS single-node, compatibility
-  modes PG/A/B/C/D in one provider, `OpenGaussConnector` exact `[0.2.2]`.
-- **Local verification:** 849 offline tests passed (2 skips), official query specs
-  398 passed / 9 skipped / 0 failed per mode, live provider suite PG 224 passed,
-  A/B/C/D 210 passed / 2 skipped, plus package, CLI and sample checks. Remote GitHub
-  Actions run `51506001764` passed on `windows-latest` and `ubuntu-latest` for commit
-  `bcd091d` with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs, Release
-  tests, pack and package-shape validation; tag-only consumer skipped on push).
-- **Feature state:** 67 Verified, 1 Implemented awaiting the tag-run consumer (PKG-04),
-  1 Not started (PKG-09 release execution). EF Core 9 and 8 are implemented on their own
-  branches with branch-local offline/live evidence and Windows/Linux CI runs
-  `51505749565` and `51505859355`.
+- **Release version:** **`10.0.0`** (`net10.0`). **Scope:** `efcore/10.0`, `net10.0`,
+  openGauss 7.0.0 LTS single-node, compatibility modes PG/A/B/C/D in one provider,
+  `OpenGaussConnector` exact `[0.2.2]`.
+- **Local and live verification (2026-12-24, openGauss 7.0.0 LTS):** 849 offline tests
+  passed (2 skips: unit 219, functional 17, specification 613/2); packed
+  `Sharp.OpenGauss.EntityFrameworkCore.10.0.0` (`lib/net10.0`, EF Core
+  `[10.0.0, 11.0.0)`) passed package shape/isolated consumer offline and live; full-fixture
+  live provider matrix PG 224 passed / 0 skipped and A/B/C/D 210 passed / 2 skipped;
+  official query-spec 398 passed / 9 skipped / 0 failed per mode; isolated `dotnet-ef`
+  10.0.15 live update/rollback/scaffold-compile in all modes; live migration sample PASS
+  and feature probe 60/60. A clean-clone walkthrough on 2026-12-24 re-verified
+  **849/0/2** offline, pack/isolated offline consumer 5/5 modes, query-spec **398/9/0 per
+  mode**, base live provider matrix **210/0/2 per mode**, sample probe 60/0 and migration
+  sample PASS in dry-run and live modes. Remote GitHub Actions run `51506001764` on
+  commit `bcd091d` passed on `windows-latest` and `ubuntu-latest` with the
+  `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs, Release tests, pack and
+  package-shape validation).
+- **Feature state:** **67 Verified, 1 Implemented, 1 Not started** — PKG-04 awaits the
+  tag-run consumer and PKG-09 is release execution.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT (deferred at user
@@ -33,9 +40,13 @@ scope and the explicit "not implemented yet" list.
   compatibility modes outside the fixed scope remain deferred. EF10 includes JSON-backed
   jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
   scaffolder extension, EF bulk copy and automatic database/schema creation.
-- **What is left before release:** confirm the package version (`10.0.0` is not yet on
-  NuGet) and NuGet Trusted Publishing/OIDC, then run the tag consumer and publish only
-  with explicit authorization. See the [release gates](efcore-opengauss-development-progress.md).
+- **Release readiness:** the branch is release-ready at version **`10.0.0`**. What remains
+  is authorization for tag `v10.0.0`/NuGet publication and NuGet Trusted Publishing/OIDC
+  configuration; the tag workflow will run the isolated consumer against the tagged
+  artifact. EF Core 9 (`9.0.0`) on `efcore/9.0` and EF Core 8 (`8.0.0`) on `efcore/8.0`
+  are independently verified with their own branch-local walkthrough evidence and CI;
+  their tag/publish execution also remains pending. See the
+  [release gates](efcore-opengauss-development-progress.md).
 
 ## Document ownership
 

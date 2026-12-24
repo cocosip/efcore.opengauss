@@ -2,7 +2,8 @@
 
 Entity Framework Core 10 provider for openGauss 7.0.0 LTS single-node deployments across
 the **PG, A, B, C and D** compatibility modes exposed by `OpenGaussConnector`. One package
-and one branch support every mode; there are no per-mode packages or branches.
+and one branch support every mode; there are no per-mode packages or branches. **Release
+version: `10.0.0` (`net10.0`, EF Core `[10.0.0, 11.0.0)`).**
 
 ## Install
 
@@ -12,8 +13,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 
 Target framework: `net10.0`. EF Core dependency: `[10.0.0, 11.0.0)`.
 `OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 8 and 9 are implemented on
-their own branches with branch-local package ranges and evidence; see the
-[root README](../../README.md) for branch status.
+their own branches with branch-local package ranges and evidence, release-ready at
+`8.0.0` and `9.0.0`; tag/publish remains pending. See the [root README](../../README.md)
+for branch status.
 
 ## Configure
 
@@ -176,15 +178,27 @@ automatically.
 
 ## Verification
 
-The current EF10 local evidence is recorded in the
+The EF10 release version is **`10.0.0`** and the branch is release-ready. The clean-clone
+release walkthrough on 2026-12-24 is recorded in the
 [progress document](../../docs/efcore-opengauss-development-progress.md): offline solution
-849 passed / 2 skipped, official query specs 398 passed / 9 skipped / 0 failed per mode,
-live provider suite PG 224 passed and A/B/C/D 210 passed / 2 skipped (optional PG-only
-fixtures), plus passing package shape/consumer, isolated CLI and sample checks. Remote
-GitHub Actions CI passed on `windows-latest` and `ubuntu-latest` with the
-`efcore.oceanbase`-aligned workflow (run `51506001764` on `bcd091d`: .NET 10/9/8 SDKs,
+**849 passed / 0 failed / 2 skipped** (unit 219, functional 17, specification 613/2);
+walkthrough build `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 90819 bytes
+(`.snupkg` 33259 bytes, `lib/net10.0`) passed shape and isolated offline consumer checks
+in **5/5 modes**; base live provider suite **210 passed / 0 failed / 2 skipped per mode**
+(optional PG-only permission/delete fixtures not supplied); official query-spec
+**398 passed / 9 skipped / 0 failed per mode**; feature probe **60 passed / 0 failed**
+dry-run and live; migration validation sample **PASS** generate-only and live in all five
+modes (apply, insert, upgrade, rollback preserve/reapply twice, rollback to zero and
+cleanup). The earlier full-fixture live provider run reached PG 224/0/0 and A/B/C/D
+210/0/2; earlier isolated live packed consumer 5/5 modes and `dotnet-ef` 10.0.15 live
+update/rollback/scaffold-compile all modes also passed.
+
+Remote GitHub Actions CI run `51506001764` on commit `bcd091d` passed on `windows-latest`
+and `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs,
 Release tests, pack and package-shape validation; tag-only consumer skipped on push).
-Tag consumer execution and NuGet publication remain pending explicit authorization.
+Authorized `v10.0.0` tag creation, tag-run consumer execution, NuGet Trusted
+Publishing/OIDC confirmation and publication remain pending; no package has been
+published yet.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),

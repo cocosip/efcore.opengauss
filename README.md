@@ -7,17 +7,29 @@ version branch, with mode-aware SQL, type mappings, migrations and reverse engin
 
 ## Release status
 
-EF Core 10 on `efcore/10.0` is implemented and locally verified against openGauss 7.0.0 LTS
-with `OpenGaussConnector` 0.2.2. Local results: **849 offline tests passed / 2 skipped**,
-official query specifications **398 passed / 9 skipped / 0 failed per mode**, live provider
-suite **PG 224 passed / 0 skipped** (including optional permission/delete/create fixtures)
-and **A/B/C/D 210 passed / 2 skipped**, plus passing package, CLI and sample checks.
+EF Core 10 on `efcore/10.0` targets `net10.0` against openGauss 7.0.0 LTS with
+`OpenGaussConnector` 0.2.2. The branch is **release-ready at version `10.0.0`**.
+Results on 2026-12-24 include **live openGauss PG/A/B/C/D acceptance** and a clean-clone
+release walkthrough:
+
+- Full-fixture live provider suite reached PG **224 passed / 0 failed / 0 skipped** and
+  A/B/C/D **210 passed / 0 failed / 2 skipped** (optional PG-only fixtures).
+- Walkthrough offline tests **849 passed / 0 failed / 2 skipped** (unit 219, functional
+  17, specification 613 passed / 2 skipped); pack/isolated offline consumer **5/5 modes**;
+  base-fixture live provider **210 passed / 0 failed / 2 skipped per mode**; official
+  query-spec **398 passed / 9 skipped / 0 failed per mode**; sample feature probe
+  **60/60 dry-run and live** and migration sample PASS in all five modes.
+- Earlier live packed consumer **5/5 modes** and isolated `dotnet-ef` 10.0.15 live
+  update/rollback/scaffold-compile in all modes passed. Walkthrough build
+  `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` is 90819 bytes (`.snupkg` 33259
+  bytes, `lib/net10.0`).
 
 Provider commit `bcd091d` passed remote Windows/Linux GitHub Actions CI (run
 `51506001764`) with the `efcore.oceanbase`-aligned workflow; no tag or NuGet package has
-been published yet. EF Core 9 and 8 are implemented on their own branches with separate
-local/live evidence and Windows/Linux CI runs `51505749565` and `51505859355`. This is a first-release scope claim, not "all of EF
-Core" or "all openGauss capabilities". The
+been published yet. EF Core 9 (`9.0.0`) and 8 (`8.0.0`) are independently verified on
+`efcore/9.0` and `efcore/8.0` with branch-local walkthrough evidence and Windows/Linux CI;
+their authorized tag/publish executions remain pending. This is a first-release scope
+claim, not "all of EF Core" or "all openGauss capabilities". The
 [feature inventory](docs/efcore-opengauss-feature-inventory.md) records **67 Verified /
 1 Implemented / 1 Not started** features; PKG-04 awaits the tag-run consumer and PKG-09
 is the release execution. EF Core 10 now includes JSON-backed jagged arrays (`T[][]`), native
@@ -35,11 +47,11 @@ outside this increment.** See
 dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 ```
 
-| EF Core major | Package version | Target framework | EF Core dependency | Branch state |
+| EF Core major | Release version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
-| 10 | 10.0.0 (current source) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local, live and Windows/Linux CI passed; release pending |
-| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
-| 8 | 8.0.0 | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
+| 10 | 10.0.0 (this branch) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; branch-local offline/live/sample walkthrough and Windows/Linux CI passed; release-ready; tag/publish pending |
+| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live/sample walkthrough and Windows/Linux CI passed; release-ready; tag/publish pending |
+| 8 | 8.0.0 | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live/sample walkthrough and Windows/Linux CI passed; release-ready; tag/publish pending |
 
 `OpenGaussConnector` is pinned to exact `[0.2.2]` on `efcore/10.0`. Each EF major is a
 separate long-lived branch with its own source, tests and acceptance record; binaries are
