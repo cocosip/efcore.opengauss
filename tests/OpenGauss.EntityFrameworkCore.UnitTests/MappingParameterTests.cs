@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,9 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 {
     public sealed class MappingParameterTests
     {
+        public static TheoryData<OpenGaussCompatibilityMode> Modes
+            => OptionsAndMappingsTests.Modes;
+
         [Fact]
         public void Parameters_carry_explicit_types_nulls_and_converted_values()
         {
@@ -27,7 +31,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var fixedStringMapping = source.FindMapping("character(5)")!;
             var fixedStringParameter = Assert.IsType<OpenGaussParameter>(
                 fixedStringMapping.CreateParameter(command, "@fixed", "ab"));
-            Assert.Equal(DbType.String, fixedStringParameter.DbType);
+            Assert.Equal(DbType.StringFixedLength, fixedStringParameter.DbType);
             Assert.Equal("character(5)", fixedStringParameter.DataTypeName);
             Assert.Equal(5, fixedStringParameter.Size);
             var varyingStringParameter = source.FindMapping("character varying(100)")!
@@ -37,6 +41,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal(100, varyingStringParameter.Size);
 
             var intMapping = source.FindMapping(typeof(int))!;
+            Assert.IsAssignableFrom<IntTypeMapping>(intMapping);
             var nullParameter = intMapping.CreateParameter(command, "@n", null, nullable: true);
             Assert.Equal(DbType.Int32, nullParameter.DbType);
             Assert.Equal(DBNull.Value, nullParameter.Value);
@@ -68,8 +73,13 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var offsetMapping = source.FindMapping(typeof(DateTimeOffset))!;
             var offsetParameter = offsetMapping.CreateParameter(command, "@dto", new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
             Assert.Equal("timestamp with time zone", Assert.IsType<OpenGaussParameter>(offsetParameter).DataTypeName);
-            Assert.Throws<InvalidCastException>(() =>
-                offsetMapping.CreateParameter(command, "@bad_offset", new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8))));
+            var normalizedOffset = offsetMapping.CreateParameter(
+                command,
+                "@offset",
+                new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8)));
+            Assert.Equal(
+                new DateTimeOffset(2026, 1, 1, 19, 4, 5, TimeSpan.Zero),
+                Assert.IsType<OpenGaussParameter>(normalizedOffset).Value);
         }
 
         [Fact]
@@ -102,7 +112,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             var offset = source.FindMapping(typeof(DateTimeOffset))!;
             Assert.Equal("TIMESTAMPTZ '2026-01-02 03:04:05+00:00'",
                 offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)));
-            Assert.Throws<ArgumentException>(() =>
+            Assert.Equal("TIMESTAMPTZ '2026-01-01 19:04:05+00:00'",
                 offset.GenerateSqlLiteral(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8))));
         }
 
@@ -152,6 +162,83 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
 
         [Fact]
+        public void B_mode_interval_precision_uses_supported_syntax()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.B);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var interval = source.FindMapping("interval(2)")!;
+            var parameter = Assert.IsType<OpenGaussParameter>(
+                interval.CreateParameter(command, "@i", TimeSpan.FromSeconds(2)));
+
+            Assert.Equal("interval", interval.StoreType);
+            Assert.Equal("interval", parameter.DataTypeName);
+            Assert.Null(interval.Precision);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Mode_specific_date_and_decimal_mappings_match_server_semantics(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var dateMapping = source.FindMapping(typeof(DateOnly))!;
+            var dateParameter = Assert.IsType<OpenGaussParameter>(
+                dateMapping.CreateParameter(command, "@d", new DateOnly(2026, 12, 22)));
+            if (mode == OpenGaussCompatibilityMode.A)
+            {
+                Assert.Equal("timestamp without time zone", dateMapping.StoreType);
+                Assert.Equal("timestamp without time zone", dateParameter.DataTypeName);
+                Assert.Equal(DbType.DateTime2, dateParameter.DbType);
+                Assert.Equal(
+                    new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Unspecified),
+                    dateParameter.Value);
+            }
+            else
+            {
+                Assert.Equal("date", dateMapping.StoreType);
+                Assert.Equal("date", dateParameter.DataTypeName);
+                Assert.Equal(DbType.Date, dateParameter.DbType);
+                Assert.Equal(new DateOnly(2026, 12, 22), dateParameter.Value);
+            }
+
+            var decimalMapping = source.FindMapping(typeof(decimal))!;
+            var decimalParameter = Assert.IsType<OpenGaussParameter>(
+                decimalMapping.CreateParameter(command, "@m", 30.25m));
+            if (mode == OpenGaussCompatibilityMode.B)
+            {
+                Assert.Equal("numeric(38,18)", decimalMapping.StoreType);
+                Assert.Equal("numeric(38,18)", decimalParameter.DataTypeName);
+                Assert.Equal(38, decimalParameter.Precision);
+                Assert.Equal(18, decimalParameter.Scale);
+            }
+            else
+            {
+                Assert.Equal("numeric", decimalMapping.StoreType);
+                Assert.Equal("numeric", decimalParameter.DataTypeName);
+            }
+        }
+
+        [Fact]
+        public void Scaffolding_precision_probe_accepts_unconstrained_precision_with_scale()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            var probe = source.FindMapping(
+                typeof(decimal),
+                storeTypeName: null,
+                precision: null,
+                scale: 4);
+            Assert.NotNull(probe);
+            Assert.Null(probe.Precision);
+            Assert.Equal("numeric", probe.StoreType);
+        }
+
+        [Fact]
         public void Primitive_collection_contains_and_tag_comments_generate_sql()
         {
             using var context = new TestContext(OpenGaussCompatibilityMode.PG);
@@ -168,7 +255,34 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
 
         [Fact]
-        public void Collection_parameter_modes_generate_in_predicates()
+        public void Primitive_collection_parameters_use_explicit_connector_array_type_names()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.PG);
+            var source = context.GetService<IRelationalTypeMappingSource>();
+            using var command = new OpenGaussCommand();
+
+            var intArrayMapping = source.FindMapping(typeof(int[]))!;
+            Assert.Equal("integer[]", intArrayMapping.StoreType);
+            var intParameter = Assert.IsType<OpenGaussParameter>(
+                intArrayMapping.CreateParameter(command, "@ids", new[] { 1, 2 }));
+            Assert.Equal("integer[]", intParameter.DataTypeName);
+            Assert.Equal(new[] { 1, 2 }, Assert.IsType<int[]>(intParameter.Value));
+
+            var listMapping = source.FindMapping(typeof(List<int>))!;
+            Assert.Equal("integer[]", listMapping.StoreType);
+            var listParameter = Assert.IsType<OpenGaussParameter>(
+                listMapping.CreateParameter(command, "@ids", new List<int> { 3, 4 }));
+            Assert.Equal("integer[]", listParameter.DataTypeName);
+
+            var stringArrayMapping = source.FindMapping(typeof(string[]))!;
+            Assert.Equal("text[]", stringArrayMapping.StoreType);
+            var stringParameter = Assert.IsType<OpenGaussParameter>(
+                stringArrayMapping.CreateParameter(command, "@names", new[] { "a", "b" }));
+            Assert.Equal("text[]", stringParameter.DataTypeName);
+        }
+
+        [Fact]
+        public void Collection_constant_and_empty_predicates_translate()
         {
             using var context = new TestContext(OpenGaussCompatibilityMode.PG);
             var ids = new[] { 1, 2, 3 };
@@ -177,13 +291,6 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 .Where(b => EF.Constant(ids).Contains(b.Id))
                 .ToQueryString();
             Assert.Contains("IN (1, 2, 3)", constantSql, StringComparison.Ordinal);
-
-            var multipleSql = context.Blogs
-                .Where(b => EF.MultipleParameters(ids).Contains(b.Id))
-                .ToQueryString();
-            Assert.Contains("IN (", multipleSql, StringComparison.Ordinal);
-            Assert.Contains("@", multipleSql, StringComparison.Ordinal);
-            Assert.DoesNotContain("$1", multipleSql, StringComparison.Ordinal);
 
             var emptySql = context.Blogs
                 .Where(b => Array.Empty<int>().Contains(b.Id))

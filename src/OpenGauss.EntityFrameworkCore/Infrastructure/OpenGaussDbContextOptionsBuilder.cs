@@ -130,6 +130,57 @@ namespace OpenGauss.EntityFrameworkCore.Infrastructure
             return this;
         }
 
+        /// <summary>
+        /// Sets the maximum number of modification commands issued in one batch. The
+        /// default is one; larger values are opt-in and are executed by the Connector in
+        /// one command sequence.
+        /// </summary>
+        public OpenGaussDbContextOptionsBuilder MaxBatchSize(int? maxBatchSize)
+        {
+            if (maxBatchSize is <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxBatchSize));
+            }
+
+            Update((OpenGaussOptionsExtension)Options.WithMaxBatchSize(maxBatchSize));
+            return this;
+        }
+
+        /// <summary>
+        /// Enables NodaTime scalar mappings through the public Connector NodaTime plugin.
+        /// Disabled by default so existing applications keep their CLR type mappings.
+        /// </summary>
+        public OpenGaussDbContextOptionsBuilder UseNodaTime(bool useNodaTime = true)
+        {
+            Update((OpenGaussOptionsExtension)Options.WithUseNodaTime(useNodaTime));
+            return this;
+        }
+
+        /// <summary>Maps a CLR enum to a native openGauss enum store type.</summary>
+        public OpenGaussDbContextOptionsBuilder MapEnum<TEnum>(string storeType)
+            where TEnum : struct, Enum
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(storeType);
+            Update((OpenGaussOptionsExtension)Options.WithEnumMapping(typeof(TEnum), storeType));
+            return this;
+        }
+
+        /// <summary>Maps a CLR composite type to a native openGauss composite store type.</summary>
+        public OpenGaussDbContextOptionsBuilder MapComposite<T>(string storeType)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(storeType);
+            Update((OpenGaussOptionsExtension)Options.WithCompositeMapping(typeof(T), storeType));
+            return this;
+        }
+
+        /// <summary>Maps an underlying CLR scalar type to an openGauss domain store type.</summary>
+        public OpenGaussDbContextOptionsBuilder MapDomain<T>(string storeType)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(storeType);
+            Update((OpenGaussOptionsExtension)Options.WithDomainMapping(typeof(T), storeType));
+            return this;
+        }
+
         private void Update(OpenGaussOptionsExtension extension)
             => ((IDbContextOptionsBuilderInfrastructure)_optionsBuilder).AddOrUpdateExtension(extension);
     }

@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using OpenGauss.EntityFrameworkCore.Design;
@@ -66,6 +69,68 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                 .Options;
 
             Assert.Equal(mode, options.FindExtension<OpenGaussOptionsExtension>()!.CompatibilityMode);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void UseOpenGauss_accepts_data_source_and_creates_connections_from_it(OpenGaussCompatibilityMode mode)
+        {
+            using var dataSource = new OpenGaussDataSourceBuilder(TestContext.ConnectionString(mode)).Build();
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(dataSource)
+                .Options;
+            var extension = options.FindExtension<OpenGaussOptionsExtension>()!;
+
+            Assert.Same(dataSource, extension.DataSource);
+            Assert.Equal(mode, extension.CompatibilityMode);
+
+            using (var context = new DbContext(options))
+            {
+                var connection = context.Database.GetDbConnection();
+                Assert.IsType<OpenGaussConnection>(connection);
+                Assert.Equal(ConnectionState.Closed, connection.State);
+            }
+
+            using var replacement = dataSource.CreateConnection();
+            Assert.Equal(ConnectionState.Closed, replacement.State);
+        }
+
+        [Fact]
+        public void UseOpenGauss_validates_and_replaces_data_source()
+        {
+            Assert.Throws<ArgumentNullException>(() =>
+                new DbContextOptionsBuilder().UseOpenGauss((OpenGaussDataSource)null!));
+
+            using var dataSource = new OpenGaussDataSourceBuilder(
+                TestContext.ConnectionString(OpenGaussCompatibilityMode.PG)).Build();
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(dataSource)
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.B))
+                .Options;
+            var extension = options.FindExtension<OpenGaussOptionsExtension>()!;
+            Assert.Null(extension.DataSource);
+            Assert.Equal(OpenGaussCompatibilityMode.B, extension.CompatibilityMode);
+        }
+
+        [Fact]
+        public void MaxBatchSize_is_opt_in_and_validated()
+        {
+            var defaultOptions = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG))
+                .Options;
+            Assert.Null(defaultOptions.FindExtension<OpenGaussOptionsExtension>()!.MaxBatchSize);
+
+            var batchedOptions = new DbContextOptionsBuilder()
+                .UseOpenGauss(
+                    TestContext.ConnectionString(OpenGaussCompatibilityMode.PG),
+                    options => options.MaxBatchSize(25))
+                .Options;
+            Assert.Equal(25, batchedOptions.FindExtension<OpenGaussOptionsExtension>()!.MaxBatchSize);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DbContextOptionsBuilder().UseOpenGauss(
+                    TestContext.ConnectionString(OpenGaussCompatibilityMode.PG),
+                    options => options.MaxBatchSize(0)));
         }
 
         [Fact]
@@ -211,6 +276,151 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal("options", closure.Parameter);
             Assert.Equal(nameof(OpenGaussDbContextOptionsBuilder.CompatibilityMode), closure.MethodCalls[0].Method);
             Assert.Equal(OpenGaussCompatibilityMode.B, closure.MethodCalls[0].Arguments[0]);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Identifier_escaping_handles_embedded_quotes_and_reserved_words(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var helper = context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            var embedded = "a" + quote + "b";
+
+            Assert.Equal($"{quote}a{quote}{quote}b{quote}", helper.DelimitIdentifier(embedded));
+            Assert.Equal($"{quote}select{quote}", helper.DelimitIdentifier("select"));
+            Assert.Equal($"{quote}MyTable{quote}", helper.DelimitIdentifier("MyTable"));
+            Assert.Equal(
+                $"{quote}s{quote}.{quote}{quote}{quote}{quote}",
+                helper.DelimitIdentifier(quote, "s"));
+            Assert.Equal($"{quote}s{quote}.{quote}t{quote}", helper.DelimitIdentifier("t", "s"));
+
+            var builder = new System.Text.StringBuilder("prefix:");
+            helper.DelimitIdentifier(builder, embedded);
+            Assert.Equal($"prefix:{quote}a{quote}{quote}b{quote}", builder.ToString());
+        }
+
+        [Fact]
+        public void Command_timeout_history_table_and_query_options_propagate()
+        {
+            var connectionString = TestContext.ConnectionString(OpenGaussCompatibilityMode.PG);
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(connectionString, builder => builder
+                    .CommandTimeout(17)
+                    .MigrationsHistoryTable("History", "app")
+                    .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)
+                    .UseRelationalNulls())
+                .Options;
+            using var context = new DbContext(options);
+
+            var contextOptions = context.GetService<IDbContextOptions>();
+            var extension = contextOptions.FindExtension<OpenGaussOptionsExtension>()!;
+            Assert.Equal(connectionString, extension.ConnectionString);
+            var relational = contextOptions.Extensions
+                .OfType<RelationalOptionsExtension>()
+                .Single();
+            Assert.Equal(17, relational.CommandTimeout);
+            Assert.Equal(QuerySplittingBehavior.SplitQuery, relational.QuerySplittingBehavior);
+            Assert.True(relational.UseRelationalNulls);
+            Assert.Equal(17, context.GetService<IRelationalConnection>().CommandTimeout);
+
+            var history = context.GetService<IHistoryRepository>();
+            Assert.Contains("\"app\".\"History\"", history.GetCreateScript(), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Relational_connection_declares_ambient_transaction_support()
+        {
+            var options = new DbContextOptionsBuilder()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG))
+                .Options;
+            using var context = new DbContext(options);
+            var connection = context.GetService<IRelationalConnection>();
+            PropertyInfo? property = null;
+            for (var type = connection.GetType(); type is not null && property is null; type = type.BaseType)
+            {
+                property = type.GetProperty(
+                    "SupportsAmbientTransactions",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+            }
+
+            Assert.NotNull(property);
+            Assert.True((bool)property!.GetValue(connection)!);
+        }
+
+        [Fact]
+        public void Model_identifier_length_matches_openGauss_limit_and_truncates_constraints()
+        {
+            var options = new DbContextOptionsBuilder<LongIdentifierContext>()
+                .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG))
+                .Options;
+            using var context = new LongIdentifierContext(options);
+            Assert.Equal(63, context.Model.GetMaxIdentifierLength());
+            var foreignKeys = context.Model.GetEntityTypes()
+                .SelectMany(entityType => entityType.GetForeignKeys())
+                .ToList();
+            Assert.Equal(2, foreignKeys.Count);
+            var names = foreignKeys.Select(foreignKey => foreignKey.GetConstraintName()).ToList();
+            Assert.All(names, name => Assert.True(name is not null && name.Length <= 63));
+            Assert.Equal(names.Count, names.Distinct().Count());
+        }
+
+        private sealed class LongIdentifierContext(DbContextOptions<LongIdentifierContext> options) : DbContext(options)
+        {
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<LongIdentifierPrincipalOneEntityWithAnExtremelyLongName>()
+                    .ToTable("OpenGaussLongIdentifierPrincipalOne");
+                modelBuilder.Entity<LongIdentifierPrincipalTwoEntityWithAnExtremelyLongName>()
+                    .ToTable("OpenGaussLongIdentifierPrincipalTwo");
+                modelBuilder.Entity<LongIdentifierJoinEntityWithAnExtremelyLongName>(entity =>
+                {
+                    entity.ToTable("OpenGaussLongIdentifierJoinEntity");
+                    entity.HasOne(item => item.One)
+                        .WithMany()
+                        .HasForeignKey(item => item.OneId);
+                    entity.HasOne(item => item.Two)
+                        .WithMany()
+                        .HasForeignKey(item => item.TwoId);
+                });
+            }
+        }
+
+        private sealed class LongIdentifierPrincipalOneEntityWithAnExtremelyLongName
+        {
+            public int Id { get; set; }
+        }
+
+        private sealed class LongIdentifierPrincipalTwoEntityWithAnExtremelyLongName
+        {
+            public int Id { get; set; }
+        }
+
+        private sealed class LongIdentifierJoinEntityWithAnExtremelyLongName
+        {
+            public int Id { get; set; }
+            public int OneId { get; set; }
+            public int TwoId { get; set; }
+            public LongIdentifierPrincipalOneEntityWithAnExtremelyLongName One { get; set; } = null!;
+            public LongIdentifierPrincipalTwoEntityWithAnExtremelyLongName Two { get; set; } = null!;
+        }
+
+        [Fact]
+        public void Has_tables_query_is_scoped_to_tables_in_current_schemas()
+        {
+            Assert.Contains(
+                "n.nspname = ANY(current_schemas(false))",
+                OpenGauss.EntityFrameworkCore.Storage.OpenGaussDatabaseCreator.HasTablesSql,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                "c.relkind IN ('r', 'p')",
+                OpenGauss.EntityFrameworkCore.Storage.OpenGaussDatabaseCreator.HasTablesSql,
+                StringComparison.Ordinal);
+            Assert.DoesNotContain(
+                "'pg_catalog'",
+                OpenGauss.EntityFrameworkCore.Storage.OpenGaussDatabaseCreator.HasTablesSql,
+                StringComparison.Ordinal);
         }
 
         private static string OpenGaussValueGenerationStrategyConventionSerial()

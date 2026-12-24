@@ -1,27 +1,43 @@
 using System.Data;
 using System.Data.Common;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.ExceptionServices;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using OpenGauss.EntityFrameworkCore.Internal;
 using OpenGaussConnector;
+using OpenGaussConnector.TypeMapping;
 
 namespace OpenGauss.EntityFrameworkCore.Storage
 {
     internal sealed class OpenGaussRelationalConnection : RelationalConnection
     {
         private readonly OpenGaussCompatibilityMode _compatibilityMode;
+        private readonly OpenGaussDataSource? _dataSource;
+        private readonly bool _useNodaTime;
+        private readonly IReadOnlyDictionary<Type, string> _enumMappings;
+        private readonly IReadOnlyDictionary<Type, string> _compositeMappings;
+
+        protected override bool SupportsAmbientTransactions => true;
 
         public OpenGaussRelationalConnection(RelationalConnectionDependencies dependencies)
             : base(dependencies)
         {
-            _compatibilityMode = dependencies.ContextOptions
-                .FindExtension<OpenGaussOptionsExtension>()?.CompatibilityMode
+            var options = dependencies.ContextOptions.FindExtension<OpenGaussOptionsExtension>();
+            _compatibilityMode = options?.CompatibilityMode
                 ?? OpenGaussCompatibilityMode.PG;
+            _dataSource = options?.DataSource;
+            _useNodaTime = options?.UseNodaTime ?? false;
+            _enumMappings = options?.EnumMappings ?? new Dictionary<Type, string>();
+            _compositeMappings = options?.CompositeMappings ?? new Dictionary<Type, string>();
         }
 
         protected override DbConnection CreateDbConnection()
         {
-            var connection = new OpenGaussConnection(GetValidatedConnectionString());
+            var connection = _dataSource is not null
+                ? (OpenGaussConnection)_dataSource.CreateConnection()
+                : new OpenGaussConnection(GetValidatedConnectionString());
             ValidateSettings(connection);
             return connection;
         }
@@ -34,6 +50,8 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             try
             {
                 var opened = base.Open(errorsExpected);
+                ConfigureNodaTime(connection);
+                ConfigureUserTypeMappings(connection);
                 ValidateCompatibilityMode(connection);
                 return opened;
             }
@@ -58,6 +76,8 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             try
             {
                 var opened = await base.OpenAsync(cancellationToken, errorsExpected).ConfigureAwait(false);
+                ConfigureNodaTime(connection);
+                ConfigureUserTypeMappings(connection);
                 ValidateCompatibilityMode(connection);
                 return opened;
             }
@@ -79,6 +99,8 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             try
             {
                 base.OpenDbConnection(errorsExpected);
+                ConfigureNodaTime(connection);
+                ConfigureUserTypeMappings(connection);
                 ValidateCompatibilityMode(connection);
             }
             catch
@@ -97,6 +119,8 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             try
             {
                 await base.OpenDbConnectionAsync(errorsExpected, cancellationToken).ConfigureAwait(false);
+                ConfigureNodaTime(connection);
+                ConfigureUserTypeMappings(connection);
                 ValidateCompatibilityMode(connection);
             }
             catch
@@ -115,6 +139,60 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             }
 
             return connectionString;
+        }
+
+        private void ConfigureNodaTime(OpenGaussConnection connection)
+        {
+            if (!_useNodaTime)
+            {
+                return;
+            }
+
+            // Connector connection-specific type mapper customizations are reset on
+            // close, so configure the plugin each time the connection is opened.
+            connection.TypeMapper.UseNodaTime();
+        }
+
+        private void ConfigureUserTypeMappings(OpenGaussConnection connection)
+        {
+            if (_enumMappings.Count == 0 && _compositeMappings.Count == 0)
+            {
+                return;
+            }
+
+            connection.ReloadTypes();
+            foreach (var mapping in _enumMappings)
+            {
+                try
+                {
+                    typeof(IOpenGaussTypeMapper)
+                        .GetMethod(nameof(IOpenGaussTypeMapper.MapEnum))!
+                        .MakeGenericMethod(mapping.Key)
+                        .Invoke(connection.TypeMapper, [mapping.Value, null]);
+                }
+                catch (System.Reflection.TargetInvocationException exception) when (exception.InnerException is not null)
+                {
+                    ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+                }
+            }
+
+            foreach (var mapping in _compositeMappings)
+            {
+                try
+                {
+                    typeof(IOpenGaussTypeMapper)
+                        .GetMethods()
+                        .Single(method => method.Name == nameof(IOpenGaussTypeMapper.MapComposite)
+                            && method.IsGenericMethodDefinition
+                            && method.GetParameters().Length == 2)
+                        .MakeGenericMethod(mapping.Key)
+                        .Invoke(connection.TypeMapper, [mapping.Value, null]);
+                }
+                catch (System.Reflection.TargetInvocationException exception) when (exception.InnerException is not null)
+                {
+                    ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+                }
+            }
         }
 
         private OpenGaussConnection GetOpenGaussConnection()

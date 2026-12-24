@@ -1,12 +1,30 @@
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using OpenGaussConnector;
+using OpenGauss.EntityFrameworkCore.Internal;
 
 namespace OpenGauss.EntityFrameworkCore.Storage
 {
     internal sealed class OpenGaussDatabaseCreator : RelationalDatabaseCreator
     {
+        internal const string HasTablesSql = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_class AS c
+                JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                WHERE c.relkind IN ('r', 'p')
+                  AND n.nspname = ANY(current_schemas(false))
+            )
+            """;
+
         private const string DefaultDatabase = "postgres";
         private readonly IRawSqlCommandBuilder _rawSqlCommandBuilder;
 
@@ -74,12 +92,141 @@ namespace OpenGauss.EntityFrameworkCore.Storage
         }
 
         public override void Create()
-            => throw new NotSupportedException(
-                "The openGauss EF Core provider does not create databases automatically. Provision the database outside EF first.");
+            => CreateDatabaseAsync(async: false, CancellationToken.None).GetAwaiter().GetResult();
 
         public override Task CreateAsync(CancellationToken cancellationToken = default)
-            => throw new NotSupportedException(
-                "The openGauss EF Core provider does not create databases automatically. Provision the database outside EF first.");
+            => CreateDatabaseAsync(async: true, cancellationToken);
+
+        private async Task CreateDatabaseAsync(bool async, CancellationToken cancellationToken)
+        {
+            var connectionString = GetValidatedConnectionString();
+            var builder = new OpenGaussConnectionStringBuilder(connectionString);
+            var database = builder.Database;
+            if (string.IsNullOrWhiteSpace(database))
+            {
+                throw new InvalidOperationException("The connection string does not specify a database to create.");
+            }
+
+            var owner = builder.Username;
+            if (string.IsNullOrWhiteSpace(owner))
+            {
+                throw new InvalidOperationException("The connection string does not specify a database owner.");
+            }
+
+            var mode = Dependencies.ContextOptions.FindExtension<OpenGaussOptionsExtension>()?.CompatibilityMode
+                ?? OpenGaussCompatibilityMode.PG;
+            await using var adminConnection = CreateAdminConnection(database);
+            if (async)
+            {
+                await adminConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                adminConnection.Open();
+            }
+
+            var quote = adminConnection.CompatibilityMode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            var databaseId = quote + database.Replace(quote, quote + quote, StringComparison.Ordinal) + quote;
+            var ownerId = quote + owner.Replace(quote, quote + quote, StringComparison.Ordinal) + quote;
+            await using var command = adminConnection.CreateCommand();
+            command.CommandText = $"CREATE DATABASE {databaseId} OWNER {ownerId} DBCOMPATIBILITY '{mode}'";
+            command.CommandTimeout = Dependencies.Connection.CommandTimeout ?? 0;
+            if (async)
+            {
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                command.ExecuteNonQuery();
+            }
+        }
+
+        public override void CreateTables()
+        {
+            EnsureModelSchemasAsync(async: false, CancellationToken.None).GetAwaiter().GetResult();
+            base.CreateTables();
+        }
+
+        public override Task CreateTablesAsync(CancellationToken cancellationToken = default)
+            => CreateTablesAsync(async: true, cancellationToken);
+
+        private async Task CreateTablesAsync(bool async, CancellationToken cancellationToken)
+        {
+            await EnsureModelSchemasAsync(async, cancellationToken).ConfigureAwait(false);
+            if (async)
+            {
+                await base.CreateTablesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                base.CreateTables();
+            }
+        }
+
+        private async Task EnsureModelSchemasAsync(bool async, CancellationToken cancellationToken)
+        {
+            var schemas = Dependencies.CurrentContext.Context.Model.GetEntityTypes()
+                .Select(entityType => entityType.GetSchema())
+                .Where(schema => !string.IsNullOrWhiteSpace(schema))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (schemas.Length == 0)
+            {
+                return;
+            }
+
+            var connection = Dependencies.Connection;
+            var wasOpen = connection.DbConnection.State == ConnectionState.Open;
+            if (!wasOpen)
+            {
+                if (async)
+                {
+                    await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    connection.Open();
+                }
+            }
+
+            try
+            {
+                var quote = connection.DbConnection is OpenGaussConnection { CompatibilityMode: OpenGaussCompatibilityMode.B }
+                    ? "`"
+                    : "\"";
+                await using var command = connection.DbConnection.CreateCommand();
+                foreach (var schema in schemas)
+                {
+                    var literal = schema!.Replace("'", "''", StringComparison.Ordinal);
+                    command.CommandText = $"SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = '{literal}')";
+                    var exists = async
+                        ? (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!
+                        : (bool)command.ExecuteScalar()!;
+                    if (exists)
+                    {
+                        continue;
+                    }
+
+                    var identifier = schema.Replace(quote, quote + quote, StringComparison.Ordinal);
+                    command.CommandText = $"CREATE SCHEMA {quote}{identifier}{quote}";
+                    if (async)
+                    {
+                        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        command.ExecuteNonQuery();
+                    }
+                }
+            }
+            finally
+            {
+                if (!wasOpen)
+                {
+                    await connection.CloseAsync().ConfigureAwait(false);
+                }
+            }
+        }
 
         public override bool HasTables()
             => Dependencies.ExecutionStrategy.Execute(
@@ -96,17 +243,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 cancellationToken);
 
         private IRelationalCommand CreateHasTablesCommand()
-            => _rawSqlCommandBuilder.Build(
-                """
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM pg_class AS c
-                    JOIN pg_namespace AS n ON n.oid = c.relnamespace
-                    WHERE c.relkind IN ('r', 'p', 'm', 'v', 'f')
-                      AND n.nspname NOT IN ('pg_catalog', 'information_schema')
-                      AND n.nspname NOT LIKE 'pg_toast%'
-                )
-                """);
+            => _rawSqlCommandBuilder.Build(HasTablesSql);
 
         private RelationalCommandParameterObject CreateRelationalCommandParameters()
             => new(
@@ -126,11 +263,12 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 throw new InvalidOperationException("The connection string does not specify a database to delete.");
             }
 
+            ClearTargetPool(connection);
             using var adminConnection = CreateAdminConnection(database);
-            using var command = adminConnection.CreateCommand();
-            command.CommandText = $"DROP DATABASE {Dependencies.SqlGenerationHelper.DelimitIdentifier(database)}";
-            command.CommandTimeout = connection.CommandTimeout ?? 0;
             adminConnection.Open();
+            using var command = adminConnection.CreateCommand();
+            command.CommandText = $"DROP DATABASE {DelimitDatabase(adminConnection, database)}";
+            command.CommandTimeout = connection.CommandTimeout ?? 0;
             command.ExecuteNonQuery();
         }
 
@@ -143,11 +281,12 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                 throw new InvalidOperationException("The connection string does not specify a database to delete.");
             }
 
+            ClearTargetPool(connection);
             await using var adminConnection = CreateAdminConnection(database);
-            await using var command = adminConnection.CreateCommand();
-            command.CommandText = $"DROP DATABASE {Dependencies.SqlGenerationHelper.DelimitIdentifier(database)}";
-            command.CommandTimeout = connection.CommandTimeout ?? 0;
             await adminConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = adminConnection.CreateCommand();
+            command.CommandText = $"DROP DATABASE {DelimitDatabase(adminConnection, database)}";
+            command.CommandTimeout = connection.CommandTimeout ?? 0;
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -156,11 +295,30 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             var builder = new OpenGaussConnectionStringBuilder(GetValidatedConnectionString())
             {
                 Multiplexing = false,
+                // The maintenance database (for example postgres) can have a different
+                // compatibility mode than the database being dropped on the same server.
+                // Let the Connector resolve the maintenance session mode, then quote the
+                // target name for that session below.
+                CompatibilityMode = OpenGaussCompatibilityMode.Auto,
                 Database = string.Equals(database, DefaultDatabase, StringComparison.OrdinalIgnoreCase)
                     ? "template1"
                     : DefaultDatabase
             };
             return new OpenGaussConnection(builder.ConnectionString);
+        }
+
+        private static string DelimitDatabase(OpenGaussConnection adminConnection, string database)
+        {
+            var quote = adminConnection.CompatibilityMode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            return quote + database.Replace(quote, quote + quote, StringComparison.Ordinal) + quote;
+        }
+
+        private static void ClearTargetPool(IRelationalConnection connection)
+        {
+            if (connection.DbConnection is OpenGaussConnection openGaussConnection)
+            {
+                OpenGaussConnection.ClearPool(openGaussConnection);
+            }
         }
 
         private string GetValidatedConnectionString()

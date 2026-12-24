@@ -16,13 +16,23 @@ namespace OpenGauss.EntityFrameworkCore.Migrations
         public override LockReleaseBehavior LockReleaseBehavior => LockReleaseBehavior.Transaction;
 
         protected override string ExistsSql
+            => BuildExistsSql(TableName, TableSchema);
+
+        internal static string BuildExistsSql(string tableName, string? tableSchema)
         {
-            get
-            {
-                var table = SqlGenerationHelper.DelimitIdentifier(TableName, TableSchema)
-                    .Replace("'", "''", StringComparison.Ordinal);
-                return $"SELECT to_regclass('{table}') IS NOT NULL";
-            }
+            var table = tableName.Replace("'", "''", StringComparison.Ordinal);
+            var schema = tableSchema is null
+                ? "current_schema()"
+                : $"'{tableSchema.Replace("'", "''", StringComparison.Ordinal)}'";
+            return $"""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM pg_catalog.pg_class AS c
+                    JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                    WHERE c.relname = '{table}'
+                      AND n.nspname = {schema}
+                )
+                """;
         }
 
         protected override bool InterpretExistsResult(object? value)

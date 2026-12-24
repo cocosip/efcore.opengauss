@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Query;
 using OpenGaussConnector;
+using OpenGauss.EntityFrameworkCore.Query;
 
 namespace OpenGauss.EntityFrameworkCore.UnitTests
 {
@@ -9,6 +13,55 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
     {
         public static TheoryData<OpenGaussCompatibilityMode> Modes
             => OptionsAndMappingsTests.Modes;
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Nested_bitwise_not_and_negation_are_parenthesized(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+
+            var sql = context.Posts
+                .Select(p => ~(-(-(p.Id + 2))))
+                .ToQueryString();
+
+            var binarySql = context.Posts
+                .Select(p => (~(-(-(p.Id + 2)))) % 3)
+                .ToQueryString();
+
+            if (mode == OpenGaussCompatibilityMode.B)
+            {
+                Assert.Contains("CAST((-1 - CAST(", sql, StringComparison.Ordinal);
+                Assert.Contains(") AS bigint)", sql, StringComparison.Ordinal);
+                Assert.DoesNotContain("~", sql, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains("~(-(-(", sql, StringComparison.Ordinal);
+                Assert.Contains("(~(-(-(", binarySql, StringComparison.Ordinal);
+            }
+        }
+
+        [Fact]
+        public void B_mode_integer_division_xor_and_not_use_signed_sql()
+        {
+            using var context = new TestContext(OpenGaussCompatibilityMode.B, viaCallback: true);
+
+            var sql = context.Posts
+                .Select(p => new
+                {
+                    Division = p.Id / 2,
+                    Xor = p.Id ^ 3,
+                    Not = ~p.Id
+                })
+                .ToQueryString();
+
+            Assert.Contains(") DIV (", sql, StringComparison.Ordinal);
+            Assert.Contains(") ^ (", sql, StringComparison.Ordinal);
+            Assert.Contains("CAST((-1 - CAST(", sql, StringComparison.Ordinal);
+            Assert.Contains(") AS bigint)", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain(" # ", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("~", sql, StringComparison.Ordinal);
+        }
 
         [Theory]
         [MemberData(nameof(Modes))]
@@ -90,7 +143,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
 
         [Fact]
-        public void FromSqlRaw_and_ef_parameter_modes_work_offline()
+        public void FromSqlRaw_works_offline()
         {
             using var context = new TestContext(OpenGaussCompatibilityMode.PG);
             var raw = context.Blogs
@@ -101,22 +154,130 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("WHERE", raw, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("$1", raw, StringComparison.Ordinal);
 
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Ef9_parameterized_and_constant_collection_predicates_translate(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
             var ids = new[] { 4, 5 };
-            var multi = context.Blogs
-                .Where(b => EF.MultipleParameters(ids).Contains(b.Id))
+
+            var parameterSql = context.Blogs
+                .Where(b => ids.Contains(b.Id))
                 .ToQueryString();
-            Assert.Contains("IN (", multi, StringComparison.Ordinal);
-            Assert.Contains("@", multi, StringComparison.Ordinal);
+            Assert.Contains("unnest(@__ids_0)", parameterSql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("WITH ORDINALITY", parameterSql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("$1", parameterSql, StringComparison.Ordinal);
+
+            var constantSql = context.Blogs
+                .Where(b => EF.Constant(ids).Contains(b.Id))
+                .ToQueryString();
+            Assert.Contains("IN (4, 5)", constantSql, StringComparison.Ordinal);
+
+            var countSql = context.Blogs
+                .Where(b => ids.Count(i => i > b.Id) == 1)
+                .ToQueryString();
+            Assert.Contains("unnest(@__ids_0)", countSql, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
-        public void Ef_parameter_single_array_mode_is_deferred_until_provider_array_mapping_lands()
+        public void Provider_queryable_translator_factory_is_active()
         {
             using var context = new TestContext(OpenGaussCompatibilityMode.PG);
-            var ids = new[] { 4, 5 };
-            var exception = Assert.Throws<InvalidOperationException>(
-                () => context.Blogs.Where(b => EF.Parameter(ids).Contains(b.Id)).ToQueryString());
-            Assert.Contains("translate", exception.Message, StringComparison.OrdinalIgnoreCase);
+            var factory = context.GetService<IQueryableMethodTranslatingExpressionVisitorFactory>();
+            Assert.IsType<OpenGaussQueryableMethodTranslatingExpressionVisitorFactory>(factory);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Temporal_members_and_interval_components_translate(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var sql = context.Blogs
+                .Select(b => new
+                {
+                    CreatedYear = b.Created.Year,
+                    CreatedMonth = b.Created.Month,
+                    CreatedDay = b.Created.Day,
+                    CreatedHour = b.Created.Hour,
+                    CreatedMinute = b.Created.Minute,
+                    CreatedSecond = b.Created.Second,
+                    CreatedMillisecond = b.Created.Millisecond,
+                    CreatedDate = b.Created.Date,
+                    CreatedTime = b.Created.TimeOfDay,
+                    AddedHours = b.Created.AddHours(2),
+                    AddedMinutes = b.Created.AddMinutes(3),
+                    AddedSeconds = b.Created.AddSeconds(4),
+                    UpdatedYear = b.Updated.Year,
+                    UpdatedDate = b.Updated.Date,
+                    UpdatedDays = b.Updated.AddDays(1),
+                    MonthDay = b.Day.AddMonths(1),
+                    YearDay = b.Day.AddYears(1),
+                    AtHour = b.At.AddHours(1),
+                    AtMinute = b.At.AddMinutes(2),
+                    DurationMinutes = b.Duration.Minutes,
+                    DurationSeconds = b.Duration.Seconds,
+                    DurationMilliseconds = b.Duration.Milliseconds,
+                    DurationTotalDays = b.Duration.TotalDays,
+                    DurationTotalHours = b.Duration.TotalHours,
+                    DurationTotalMilliseconds = b.Duration.TotalMilliseconds
+                })
+                .ToQueryString();
+
+            Assert.Contains("date_part('year'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('month'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('day'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('hour'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('minute'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('second'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('milliseconds'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_part('epoch'", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("date_trunc(", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("INTERVAL '", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Unsupported_string_overloads_fail_translation_without_client_evaluation(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.Equals("seed", StringComparison.OrdinalIgnoreCase))
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.Contains("seed", StringComparison.OrdinalIgnoreCase))
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.ToUpperInvariant() == "SEED")
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => b.Name.Normalize() == "seed")
+                    .ToQueryString());
+            Assert.Throws<InvalidOperationException>(
+                () => context.Blogs
+                    .Where(b => new Dictionary<string, int>().ContainsKey(b.Name))
+                    .ToQueryString());
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Collate_translates_with_mode_quoted_identifier(OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            var sql = context.Blogs
+                .Where(b => EF.Functions.Collate(b.Name, "C") == "seed")
+                .GroupBy(b => new { Collated = EF.Functions.Collate(b.Name, "C"), b.Id })
+                .Select(g => g.Key)
+                .ToQueryString();
+
+            Assert.Contains($"COLLATE {quote}C{quote}", sql, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -166,10 +327,10 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                     && b.Created == timestamp
                     && b.Updated == offset)
                 .ToQueryString();
-            Assert.Contains("@day", sql, StringComparison.Ordinal);
-            Assert.Contains("@time", sql, StringComparison.Ordinal);
-            Assert.Contains("@timestamp", sql, StringComparison.Ordinal);
-            Assert.Contains("@offset", sql, StringComparison.Ordinal);
+            Assert.Matches("@__day_[0-9]+", sql);
+            Assert.Matches("@__time_[0-9]+", sql);
+            Assert.Matches("@__timestamp_[0-9]+", sql);
+            Assert.Matches("@__offset_[0-9]+", sql);
             Assert.DoesNotContain("$1", sql, StringComparison.Ordinal);
         }
 

@@ -39,6 +39,32 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("= '20261221_01''quoted'", begin, StringComparison.Ordinal);
             Assert.Contains("END $EF$", history.GetEndIfScript(), StringComparison.Ordinal);
             Assert.Contains("IF EXISTS(SELECT 1 FROM", history.GetBeginIfExistsScript(migrationId), StringComparison.Ordinal);
+
+            var insert = history.GetInsertScript(new HistoryRow(migrationId, "10.0.0"));
+            Assert.Contains($"INSERT INTO {table}", insert, StringComparison.Ordinal);
+            Assert.Contains("'20261221_01''quoted'", insert, StringComparison.Ordinal);
+            Assert.Contains("'10.0.0'", insert, StringComparison.Ordinal);
+            var delete = history.GetDeleteScript(migrationId);
+            Assert.Contains($"DELETE FROM {table}", delete, StringComparison.Ordinal);
+            Assert.Contains("'20261221_01''quoted'", delete, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void History_repository_existence_check_uses_pg_catalog()
+        {
+            var sql = OpenGauss.EntityFrameworkCore.Migrations.OpenGaussHistoryRepository.BuildExistsSql(
+                "__EFMigrationsHistory",
+                null);
+            Assert.DoesNotContain("to_regclass", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("pg_catalog.pg_class", sql, StringComparison.Ordinal);
+            Assert.Contains("c.relname = '__EFMigrationsHistory'", sql, StringComparison.Ordinal);
+            Assert.Contains("n.nspname = current_schema()", sql, StringComparison.Ordinal);
+
+            var schemaSql = OpenGauss.EntityFrameworkCore.Migrations.OpenGaussHistoryRepository.BuildExistsSql(
+                "History",
+                "app");
+            Assert.Contains("c.relname = 'History'", schemaSql, StringComparison.Ordinal);
+            Assert.Contains("n.nspname = 'app'", schemaSql, StringComparison.Ordinal);
         }
 
         [Theory]
@@ -244,11 +270,179 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.NotNull(mappings.FindMapping("time without time zone"));
             Assert.NotNull(mappings.FindMapping("interval"));
 
-            Assert.Null(mappings.FindMapping("jsonb"));
-            Assert.Null(mappings.FindMapping("integer[]"));
+            Assert.NotNull(mappings.FindMapping("jsonb"));
+            Assert.NotNull(mappings.FindMapping("integer[]"));
+            Assert.Null(mappings.FindMapping("integer[][]"));
+            Assert.Null(mappings.FindMapping("jsonb[]"));
             Assert.NotNull(mappings.FindMapping("char(2)"));
             Assert.Null(mappings.FindMapping("xml"));
             Assert.Null(mappings.FindMapping("USER-DEFINED"));
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Migration_generator_covers_sequences_constraints_indexes_and_schema_drop(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var generator = context.GetService<IMigrationsSqlGenerator>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            string Q(string identifier) => $"{quote}{identifier}{quote}";
+            var table = $"{Q("s")}.{Q("t")}";
+            var sequence = $"{Q("s")}.{Q("seq")}";
+
+            var createSequence = Generate(generator, new CreateSequenceOperation
+            {
+                Name = "seq",
+                Schema = "s",
+                ClrType = typeof(long),
+                StartValue = 5,
+                IncrementBy = 2,
+                MinValue = 1,
+                MaxValue = 100,
+                IsCyclic = true
+            });
+            Assert.Contains($"CREATE SEQUENCE {sequence}", createSequence, StringComparison.Ordinal);
+            Assert.Contains("START WITH 5 INCREMENT BY 2", createSequence, StringComparison.Ordinal);
+            Assert.Contains("MINVALUE 1 MAXVALUE 100 CYCLE", createSequence, StringComparison.Ordinal);
+
+            var alterSequence = Generate(generator, new AlterSequenceOperation
+            {
+                Name = "seq",
+                Schema = "s",
+                IncrementBy = 3
+            });
+            Assert.Contains($"ALTER SEQUENCE {sequence} INCREMENT BY 3", alterSequence, StringComparison.Ordinal);
+
+            var dropSequence = Generate(generator, new DropSequenceOperation
+            {
+                Name = "seq",
+                Schema = "s"
+            });
+            Assert.Contains($"DROP SEQUENCE {sequence}", dropSequence, StringComparison.Ordinal);
+
+            var addPrimaryKey = Generate(generator, new AddPrimaryKeyOperation
+            {
+                Name = "pk",
+                Table = "t",
+                Schema = "s",
+                Columns = ["Id"]
+            });
+            Assert.Contains($"ALTER TABLE {table} ADD CONSTRAINT {Q("pk")} PRIMARY KEY ({Q("Id")})",
+                addPrimaryKey, StringComparison.Ordinal);
+
+            var addForeignKey = Generate(generator, new AddForeignKeyOperation
+            {
+                Name = "fk",
+                Table = "t",
+                Schema = "s",
+                Columns = ["ParentId"],
+                PrincipalTable = "p",
+                PrincipalSchema = "s",
+                PrincipalColumns = ["Id"],
+                OnDelete = Microsoft.EntityFrameworkCore.Migrations.ReferentialAction.Cascade
+            });
+            Assert.Contains(
+                $"ALTER TABLE {table} ADD CONSTRAINT {Q("fk")} FOREIGN KEY ({Q("ParentId")}) "
+                + $"REFERENCES {Q("s")}.{Q("p")} ({Q("Id")}) ON DELETE CASCADE",
+                addForeignKey,
+                StringComparison.Ordinal);
+
+            var addUnique = Generate(generator, new AddUniqueConstraintOperation
+            {
+                Name = "u",
+                Table = "t",
+                Schema = "s",
+                Columns = ["Name"]
+            });
+            Assert.Contains($"ALTER TABLE {table} ADD CONSTRAINT {Q("u")} UNIQUE ({Q("Name")})",
+                addUnique, StringComparison.Ordinal);
+
+            var createIndex = Generate(generator, new CreateIndexOperation
+            {
+                Name = "ix",
+                Table = "t",
+                Schema = "s",
+                Columns = ["Name"],
+                IsUnique = true,
+                Filter = $"{Q("Active")} = true"
+            });
+            Assert.Contains($"CREATE UNIQUE INDEX {Q("ix")} ON {table} ({Q("Name")})",
+                createIndex, StringComparison.Ordinal);
+            Assert.Contains($"WHERE {Q("Active")} = true", createIndex, StringComparison.Ordinal);
+
+            var dropSchema = Generate(generator, new DropSchemaOperation { Name = "old" });
+            Assert.Contains($"DROP SCHEMA {Q("old")}", dropSchema, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public void Migration_generator_covers_table_column_constraint_and_raw_sql_operations(
+            OpenGaussCompatibilityMode mode)
+        {
+            using var context = new TestContext(mode, viaCallback: true);
+            var generator = context.GetService<IMigrationsSqlGenerator>();
+            var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+            string Q(string identifier) => $"{quote}{identifier}{quote}";
+            var table = $"{Q("s")}.{Q("t")}";
+
+            var addColumn = Generate(generator, new AddColumnOperation
+            {
+                Name = "c",
+                Table = "t",
+                Schema = "s",
+                ClrType = typeof(string),
+                ColumnType = "character varying(20)",
+                IsNullable = true
+            });
+            Assert.Contains($"ALTER TABLE {table} ADD {Q("c")} character varying(20) NULL",
+                addColumn, StringComparison.Ordinal);
+
+            var dropColumn = Generate(generator, new DropColumnOperation
+            {
+                Name = "c",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP COLUMN {Q("c")}",
+                dropColumn, StringComparison.Ordinal);
+
+            var dropTable = Generate(generator, new DropTableOperation
+            {
+                Name = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"DROP TABLE {table}", dropTable, StringComparison.Ordinal);
+
+            var dropUnique = Generate(generator, new DropUniqueConstraintOperation
+            {
+                Name = "u",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP CONSTRAINT {Q("u")}",
+                dropUnique, StringComparison.Ordinal);
+
+            var dropPrimaryKey = Generate(generator, new DropPrimaryKeyOperation
+            {
+                Name = "pk",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP CONSTRAINT {Q("pk")}",
+                dropPrimaryKey, StringComparison.Ordinal);
+
+            var dropForeignKey = Generate(generator, new DropForeignKeyOperation
+            {
+                Name = "fk",
+                Table = "t",
+                Schema = "s"
+            });
+            Assert.Contains($"ALTER TABLE {table} DROP CONSTRAINT {Q("fk")}",
+                dropForeignKey, StringComparison.Ordinal);
+
+            var rawSql = Generate(generator, new SqlOperation { Sql = "SELECT 1" });
+            Assert.Contains("SELECT 1", rawSql, StringComparison.Ordinal);
         }
 
         [Theory]

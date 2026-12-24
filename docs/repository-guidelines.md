@@ -12,20 +12,20 @@ supported behavior are owned by the [design baseline](efcore-opengauss-design.md
   implementation types under `Internal/`, `Storage/`, `Metadata/`, `Query/`, `Update/`,
   `Migrations/`, `ValueGeneration/` and `Design/`.
 - `tests/` contains `UnitTests`, `FunctionalTests` and `SpecificationTests` in the
-  default solution. `LiveTests`, `PackageConsumer` and `ToolingConsumer` are deliberately
-  outside the default solution so offline CI cannot require a database or packed
-  package.
+  default solution. `LiveTests`, `QuerySpecificationTests` and `PackageConsumer` are
+  deliberately outside the default solution so offline CI cannot require a database or
+  packed package.
 - Project files use SDK-style projects, `TargetFramework` from
   `Directory.Build.props`, and central package versions from
   `Directory.Packages.props`. Provider dependencies are bounded to the matching EF
-  Core major and `OpenGaussConnector [0.1.0, 0.2.0)`.
+Core major and the exact pinned `OpenGaussConnector [0.2.2]`.
 
 ## Provider layers and ownership
 
 | Area | Provider responsibility | Must delegate or reuse |
 | --- | --- | --- |
 | Options and DI | Immutable `OpenGaussOptionsExtension`, `UseOpenGauss`, provider options, service registration | EF relational options and service builder |
-| Connection and transactions | Ownership, open/close validation (PG mode, no multiplexing), resource cleanup | `OpenGaussConnection`, `OpenGaussTransaction`, EF `RelationalConnection` |
+| Connection and transactions | Ownership, open/close mode validation, no multiplexing, resource cleanup | `OpenGaussConnection`, `OpenGaussTransaction`, EF `RelationalConnection` |
 | Storage and types | CLR/store mappings, explicit parameter types, SQL literals, DDL type names | `OpenGaussConnector` parameter/reader codecs |
 | Query | SQL generator and translators for openGauss/PostgreSQL syntax, member/method translations, LIKE escaping | EF relational query pipeline and base translators |
 | Updates | INSERT/UPDATE/DELETE SQL, `RETURNING`, concurrency predicates, defaults and generated keys | EF modification command batching and change tracking |
@@ -77,8 +77,9 @@ interface with one implementation.
   TimeOnly -> time without time zone; TimeSpan -> interval. Unsupported store types and
   CLR types fail clearly during model validation or mapping.
 - DateTime values for `timestamp without time zone` are `Unspecified`; timestamptz
-  values follow Connector rules (UTC DateTime / zero-offset DateTimeOffset). Do not
-  silently change session timezone.
+  accepts UTC DateTime and DateTimeOffset, normalizing nonzero offsets to the same UTC
+  instant before the Connector boundary (scalar, literal and array element paths). Do
+  not silently change session timezone.
 - Identity keys emit `serial`/`bigserial`/`smallserial` (D5) on supported generated
   integer keys. Avoid overriding explicit defaults/computed columns. Batch size is one
   modification command per SQL command in the first release.

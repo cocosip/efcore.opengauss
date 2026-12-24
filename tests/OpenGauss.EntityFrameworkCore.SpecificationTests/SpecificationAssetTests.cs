@@ -11,7 +11,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
         {
             var assembly = Assembly.Load("Microsoft.EntityFrameworkCore.Relational.Specification.Tests");
             Assert.NotNull(assembly);
-            Assert.Equal(10, assembly.GetName().Version!.Major);
+            Assert.Equal(9, assembly.GetName().Version!.Major);
         }
 
         [Fact]
