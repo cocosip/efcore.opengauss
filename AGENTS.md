@@ -45,7 +45,8 @@ Follow the [repository guidelines](docs/repository-guidelines.md).
 
 - Use central package management (`Directory.Packages.props`) and the settings in
   `Directory.Build.props`: nullable enabled, implicit usings disabled, warnings as errors,
-  deterministic builds and matching EF Core/Connector major ranges.
+  deterministic builds, the matching EF Core dependency range and the Connector
+  versions declared in `Directory.Packages.props`.
 - Keep implementation namespaces under `OpenGauss.EntityFrameworkCore.*`; public entry
   points follow design §3.1 (`UseOpenGauss` and `IsOpenGauss` in
   `Microsoft.EntityFrameworkCore`).
