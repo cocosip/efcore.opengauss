@@ -14,14 +14,15 @@ the [design baseline](efcore-opengauss-design.md).
 
 ## 1. Current Status
 
-- **EF Core 10 implementation and acceptance are complete and the branch is release-ready
-  at version `10.0.0`.** Local tests, live matrix, package, CLI and samples pass with
-  `OpenGaussConnector` 0.2.2. Commit `bcd091d` is pushed to `origin/efcore/10.0`, and
-  remote GitHub Actions run `51506001764` passed on both `windows-latest` and
-  `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDK setup,
-  Release tests, pack and package-shape verification; tag-only consumer and upload skipped
-  on the push run). No tag has been created and no package has been published; authorized
-  tag `v10.0.0` and NuGet publication remain pending.
+- **EF Core 10 `10.0.0` is released.** Tag `v10.0.0` points at branch commit `78b7ce3`.
+  Tag workflow run `51532005014` (attempt 3) passed on `windows-latest`: Release tests,
+  pack and package-shape verification, the isolated package consumer in PG/A/B/C/D,
+  artifact upload and the NuGet Trusted Publishing `publish` job.
+  `Sharp.OpenGauss.EntityFrameworkCore` `10.0.0` is published on NuGet; the published
+  package matches the tagged CI artifact entry-for-entry, with only NuGet's added
+  `.signature.p7s` differing. Local tests, live matrix, package, CLI and samples pass
+  with `OpenGaussConnector` 0.2.2. Branch head `78b7ce3` passed Windows/Linux branch CI
+  in run `51527514881`.
 - **Offline:** default solution builds with 0 warnings / 0 errors and passes
   **849 passed / 0 failed / 2 skipped** (unit 219, functional 17, specification 613 passed /
   2 skipped). Walkthrough build `Sharp.OpenGauss.EntityFrameworkCore.10.0.0` (`lib/net10.0`,
@@ -41,53 +42,57 @@ the [design baseline](efcore-opengauss-design.md).
   sample feature probe **60 passed / 0 failed** dry-run and live; migration sample PASS
   in generate-only and live modes for all five modes; all temporary `efwalk_ef10_*`
   databases dropped. Raw logs stay under ignored `artifacts/evidence/walkthrough-ef10-*.log`.
-- **Feature state:** 67 of 69 feature rows are `Verified`; PKG-04 is `Implemented`
-  awaiting the tag-run consumer; PKG-09 release execution is `Not started`. See the
+- **Feature state:** **69 of 69 feature rows are `Verified`**; PKG-04 tag-run consumer
+  and PKG-09 release execution are closed. See the
   [inventory summary](efcore-opengauss-feature-inventory.md#1-status-summary).
 - **This is a first-release scope claim, not full EF Core/openGauss parity.** Deferred
   capabilities are explicitly listed in the
   [inventory](efcore-opengauss-feature-inventory.md#4-explicitly-deferred-capabilities-not-counted-as-features).
   Opt-in provider/catalog/migration/tooling/query-spec/sample evidence is recorded below.
-- **EF Core 9 and 8 branches are independently verified and release-ready on their own
-  branches** at versions `9.0.0` and `8.0.0`, with branch-local walkthrough evidence and
-  Windows/Linux CI; EF10 evidence is not reused as their acceptance, and their authorized
-  tag/publish execution remains pending. Package lines stay major-specific: EF8 net8/EF
-  Core `[8.0.0,9.0.0)`, EF9 net9/EF Core `[9.0.0,10.0.0)` and EF10 net10/EF Core
-  `[10.0.0,11.0.0)`.
+- **EF Core 9 and 8 branches are independently released on their own branches** at
+  versions `9.0.0` (tag `v9.0.0`, tag run `51532005359`) and `8.0.0` (tag `v8.0.0`, tag
+  run `51532004258`), with branch-local walkthrough evidence, Windows/Linux CI and their
+  own published NuGet packages; EF10 evidence is not reused as their acceptance. Package
+  lines stay major-specific: EF8 net8/EF Core `[8.0.0,9.0.0)`, EF9 net9/EF Core
+  `[9.0.0,10.0.0)` and EF10 net10/EF Core `[10.0.0,11.0.0)`.
 
 ### Milestones
 
 | Milestone | State | Summary |
 | --- | --- | --- |
-| M1 EF10 vertical slice | Complete locally, in walkthrough and in remote CI | Offline suite, package, live matrix, query specs, CLI, samples and clean-clone release walkthrough pass; Windows/Linux CI run `51506001764` passed; tag consumer pending |
-| M2 EF9/EF8 vertical slices | Release-ready and CI verified on their branches | `efcore/9.0` and `efcore/8.0` passed branch-local offline/live/sample walkthroughs and Windows/Linux CI at release versions `9.0.0`/`8.0.0` |
-| M3 All-branch core complete | Implemented on all three branches | EF10, EF9 and EF8 core implemented and independently verified; all three release-ready; tag consumer/publish remain |
+| M1 EF10 vertical slice | Complete locally, in walkthrough and in remote CI | Offline suite, package, live matrix, query specs, CLI, samples and clean-clone release walkthrough pass; Windows/Linux CI run `51527514881` passed; tag run `51532005014` verify+publish passed |
+| M2 EF9/EF8 vertical slices | Released and CI verified on their branches | `efcore/9.0` (run `51532005359`) and `efcore/8.0` (run `51532004258`) passed branch-local offline/live/sample walkthroughs, Windows/Linux CI and tag verify+publish at versions `9.0.0`/`8.0.0` |
+| M3 All-branch core complete | Released on all three branches | EF10, EF9 and EF8 core implemented, independently verified and published; tags `v10.0.0`/`v9.0.0`/`v8.0.0` passed tag workflows |
 | M4 Live-database acceptance | Passed on all three branches (Windows) | PG/A/B/C/D provider, query-spec, consumer and samples passed per branch; Linux live proof remains branch-local gap |
-| M5 Release readiness | Branch release-ready; tag/publish pending | Branch CI and walkthrough passed; authorized tag-run consumer, publish and explicit authorization remain |
+| M5 Release readiness | Complete | Branch CI, tag-run consumer, Trusted Publishing publish and published-artifact content verification passed for all three versions |
 
 ## 2. Release Gates and Remaining Work
 
 | Gate / task | State | What remains and done condition |
 | --- | --- | --- |
-| CI-01 / PKG-05 — remote CI | Passed | GitHub Actions run `51506001764` on push to `efcore/10.0` @ `bcd091d`: `verify` jobs on `windows-latest` and `ubuntu-latest` both succeeded (.NET 10/9/8 SDKs, Release tests, pack and `Verify-Package.ps1` shape validation); tag-only consumer and `publish` skipped because the run was not a tag. |
-| PKG-02 / PKG-03 — Linux test evidence | Passed | Linux and Windows CI run the Release default solution and package checks in run `51506001764`. Live and query-spec acceptance remains local Windows evidence as recorded below. |
-| TST-04 / PKG-04 — tag package consumer | Local pass; tag run pending | Fresh clean-clone isolated offline consumer passed 5/5 modes; earlier live packed consumer also passed 5/5 modes with CRUD/transaction/migration. The aligned workflow runs the isolated consumer only on matching release tags, so it has not run against a tagged artifact yet. |
-| REL-02 / PKG-09 — release execution | Not started (authorized release execution pending) | The branch is release-ready at version `10.0.0`, which is not published on NuGet. Confirm NuGet Trusted Publishing (OIDC, `NuGet/login@v1`, user `virtual`), push tag `v10.0.0` only with explicit authorization, and let tag CI run the tag consumer and publish job. |
-| EF8/EF9 branches | Release-ready and branch-local CI passed | Latest runs `51521677999` (`efcore/8.0` @ `5cc2ae1`) and `51524010554` (`efcore/9.0` @ `374073e`) passed Windows/Linux jobs with net8/net9 package lines and release versions `8.0.0`/`9.0.0`; neither is evidence for EF10 closure. |
+| CI-01 / PKG-05 — remote CI | Passed | Branch run `51527514881` on `efcore/10.0` @ `78b7ce3`: `verify` on `windows-latest` and `ubuntu-latest` both succeeded (.NET 10/9/8 SDKs, Release tests, pack and `Verify-Package.ps1` shape validation). Tag run `51532005014` @ `v10.0.0`: verify, isolated consumer and publish succeeded. |
+| PKG-02 / PKG-03 — Linux test evidence | Passed | Linux and Windows CI run `51527514881` ran the Release default solution and package checks. Live and query-spec acceptance remains local Windows evidence as recorded below. |
+| TST-04 / PKG-04 — tag package consumer | Verified | Tag run `51532005014` restored and ran the isolated package consumer against the tagged artifact in PG/A/B/C/D; local offline/live consumer checks also passed 5/5 modes. |
+| REL-02 / PKG-09 — release execution | Verified | Tag `v10.0.0` at `78b7ce3` passed tag workflow `51532005014` (attempt 3) and published `Sharp.OpenGauss.EntityFrameworkCore` `10.0.0` on NuGet. The published package shares every entry and hash with the tag CI artifact; only NuGet's `.signature.p7s` is added. |
+| EF8/EF9 branches | Released | `efcore/8.0` @ `5cc2ae1` (tag `v8.0.0`, run `51532004258`) and `efcore/9.0` @ `374073e` (tag `v9.0.0`, run `51532005359`) passed branch Windows/Linux CI and tag verify+publish; `8.0.0` and `9.0.0` are published on NuGet. Neither is evidence for EF10 closure. |
 
-### Immediate release order
+### Release execution record (2026-12-24)
 
-1. Confirm the release version: the branch is release-ready at `10.0.0`, and that package
-   is not on NuGet. Update version references if a different version is chosen.
-2. Keep the latest code commit `bcd091d` green on branch CI (run `51506001764` passed
-   Windows/Linux) and push this documentation update, then confirm the new branch-head CI
-   run passes.
-3. Confirm NuGet Trusted Publishing/OIDC is configured for `cocosip/efcore.opengauss`
-   with the workflow's `NuGet/login@v1` user `virtual`.
-4. Create and push tag `v10.0.0` only after explicit authorization; tag CI must pass the
-   tag-run `PackageConsumer`, upload the package and run the protected `publish` job.
-5. Verify the published package matches the verified artifact, then record PKG-04/PKG-09
-   closure. No tag has been created and no package has been published.
+1. Release versions `10.0.0`, `9.0.0` and `8.0.0` were confirmed in
+   `Directory.Build.props` (`Version`) on their own branches and absent from NuGet.
+2. Branch heads passed Windows/Linux CI: EF10 run `51527514881` @ `78b7ce3`; EF9 run
+   `51524010554` @ `374073e`; EF8 run `51521677999` @ `5cc2ae1`.
+3. NuGet Trusted Publishing was configured for `cocosip/efcore.opengauss` workflow
+   `ci-cd.yml` under profile `virtual`. The first publish attempts failed with HTTP 401
+   until the policy was corrected; the reruns succeeded.
+4. Tags `v10.0.0`, `v9.0.0` and `v8.0.0` were pushed at the matching branch heads. Tag
+   workflows passed Release tests, pack/shape validation, the isolated consumer in
+   PG/A/B/C/D, artifact upload and publish: EF10 run `51532005014` (attempt 3), EF9 run
+   `51532005359` (attempt 2), EF8 run `51532004258` (attempt 2).
+5. Published packages were verified on NuGet: versions `8.0.0`, `9.0.0` and `10.0.0`
+   are available from the flat container; each published package contains the same
+   entries and SHA-256 hashes as its tag CI artifact, with only `.signature.p7s` added
+   by NuGet. PKG-04 and PKG-09 are `Verified`.
 
 ## 3. Ordered Gaps Closed in This Increment
 

@@ -8,7 +8,8 @@ version branch, with mode-aware SQL, type mappings, migrations and reverse engin
 ## Release status
 
 EF Core 10 on `efcore/10.0` targets `net10.0` against openGauss 7.0.0 LTS with
-`OpenGaussConnector` 0.2.2. The branch is **release-ready at version `10.0.0`**.
+`OpenGaussConnector` 0.2.2. Version **`10.0.0` is released** from tag `v10.0.0` and
+published on NuGet (`Sharp.OpenGauss.EntityFrameworkCore`).
 Results on 2026-12-24 include **live openGauss PG/A/B/C/D acceptance** and a clean-clone
 release walkthrough:
 
@@ -25,14 +26,19 @@ release walkthrough:
   bytes, `lib/net10.0`).
 
 Provider commit `bcd091d` passed remote Windows/Linux GitHub Actions CI (run
-`51506001764`) with the `efcore.oceanbase`-aligned workflow; no tag or NuGet package has
-been published yet. EF Core 9 (`9.0.0`) and 8 (`8.0.0`) are independently verified on
-`efcore/9.0` and `efcore/8.0` with branch-local walkthrough evidence and Windows/Linux CI;
-their authorized tag/publish executions remain pending. This is a first-release scope
+`51506001764`); branch head `78b7ce3` passed both operating systems in run `51527514881`.
+Tag `v10.0.0` passed tag CI run `51532005014`: Release tests, pack and package-shape
+validation, the isolated package consumer in PG/A/B/C/D, artifact upload and NuGet
+Trusted Publishing publish (attempt 3). `Sharp.OpenGauss.EntityFrameworkCore` `10.0.0`
+is published on NuGet; the published package matches the tagged CI artifact
+entry-for-entry, with only NuGet's added `.signature.p7s` differing. EF Core 9 (`9.0.0`,
+tag `v9.0.0`, run `51532005359`) and 8 (`8.0.0`, tag `v8.0.0`, run `51532004258`) are
+independently released on `efcore/9.0` and `efcore/8.0` with branch-local walkthrough
+evidence, Windows/Linux CI and their own tag runs. This is a first-release scope
 claim, not "all of EF Core" or "all openGauss capabilities". The
-[feature inventory](docs/efcore-opengauss-feature-inventory.md) records **67 Verified /
-1 Implemented / 1 Not started** features; PKG-04 awaits the tag-run consumer and PKG-09
-is the release execution. EF Core 10 now includes JSON-backed jagged arrays (`T[][]`), native
+[feature inventory](docs/efcore-opengauss-feature-inventory.md) records **69 Verified**
+features; PKG-04 tag-run consumer and PKG-09 release execution are closed. EF Core 10
+now includes JSON-backed jagged arrays (`T[][]`), native
 enum/composite/domain mappings, a stored-procedure/function scaffolder extension, EF
 bulk copy over Connector binary COPY and automatic database/schema creation in
 `EnsureCreated`. **Multiranges, PostGIS, precompiled/AOT, EF multiplexing, distributed
@@ -49,9 +55,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 
 | EF Core major | Release version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
-| 10 | 10.0.0 (this branch) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; branch-local offline/live/sample walkthrough and Windows/Linux CI passed; release-ready; tag/publish pending |
-| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live/sample walkthrough and Windows/Linux CI passed; release-ready; tag/publish pending |
-| 8 | 8.0.0 | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live/sample walkthrough and Windows/Linux CI passed; release-ready; tag/publish pending |
+| 10 | 10.0.0 (this branch) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — released from tag `v10.0.0`; tag CI run `51532005014` verify+publish passed; published on NuGet |
+| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — released from tag `v9.0.0`; tag CI run `51532005359` verify+publish passed; published on NuGet |
+| 8 | 8.0.0 | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — released from tag `v8.0.0`; tag CI run `51532004258` verify+publish passed; published on NuGet |
 
 `OpenGaussConnector` is pinned to exact `[0.2.2]` on `efcore/10.0`. Each EF major is a
 separate long-lived branch with its own source, tests and acceptance record; binaries are

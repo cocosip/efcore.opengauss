@@ -27,12 +27,14 @@ scope and the explicit "not implemented yet" list.
   and feature probe 60/60. A clean-clone walkthrough on 2026-12-24 re-verified
   **849/0/2** offline, pack/isolated offline consumer 5/5 modes, query-spec **398/9/0 per
   mode**, base live provider matrix **210/0/2 per mode**, sample probe 60/0 and migration
-  sample PASS in dry-run and live modes. Remote GitHub Actions run `51506001764` on
-  commit `bcd091d` passed on `windows-latest` and `ubuntu-latest` with the
+  sample PASS in dry-run and live modes. Remote GitHub Actions run `51527514881` on
+  commit `78b7ce3` passed on `windows-latest` and `ubuntu-latest` with the
   `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs, Release tests, pack and
-  package-shape validation).
-- **Feature state:** **67 Verified, 1 Implemented, 1 Not started** — PKG-04 awaits the
-  tag-run consumer and PKG-09 is release execution.
+  package-shape validation). Tag run `51532005014` (attempt 3) passed Release tests,
+  pack/shape validation, the isolated package consumer in PG/A/B/C/D and the NuGet
+  Trusted Publishing publish job.
+- **Feature state:** **69 Verified** — all features, including PKG-04 tag-run consumer
+  and PKG-09 release execution. EF8 records 68 Verified and MIG-07 not applicable on EF8.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT (deferred at user
@@ -40,13 +42,15 @@ scope and the explicit "not implemented yet" list.
   compatibility modes outside the fixed scope remain deferred. EF10 includes JSON-backed
   jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
   scaffolder extension, EF bulk copy and automatic database/schema creation.
-- **Release readiness:** the branch is release-ready at version **`10.0.0`**. What remains
-  is authorization for tag `v10.0.0`/NuGet publication and NuGet Trusted Publishing/OIDC
-  configuration; the tag workflow will run the isolated consumer against the tagged
-  artifact. EF Core 9 (`9.0.0`) on `efcore/9.0` and EF Core 8 (`8.0.0`) on `efcore/8.0`
-  are independently verified with their own branch-local walkthrough evidence and CI;
-  their tag/publish execution also remains pending. See the
-  [release gates](efcore-opengauss-development-progress.md).
+- **Release:** version **`10.0.0`** is published on NuGet
+  (`Sharp.OpenGauss.EntityFrameworkCore`) from tag `v10.0.0` at commit `78b7ce3`. Tag run
+  `51532005014` passed Release tests, pack, package-shape validation, the isolated
+  package consumer in PG/A/B/C/D and the Trusted Publishing publish job; the published
+  package matches the tagged CI artifact entry-for-entry, with only NuGet's added
+  `.signature.p7s` differing. EF Core 9 (`9.0.0`, tag `v9.0.0`, run `51532005359`) and EF
+  Core 8 (`8.0.0`, tag `v8.0.0`, run `51532004258`) are independently published from
+  their own branches and evidence. See
+  [development progress](efcore-opengauss-development-progress.md#2-release-gates-and-remaining-work).
 
 ## Document ownership
 

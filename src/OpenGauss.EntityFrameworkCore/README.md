@@ -12,10 +12,10 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 ```
 
 Target framework: `net10.0`. EF Core dependency: `[10.0.0, 11.0.0)`.
-`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 8 and 9 are implemented on
-their own branches with branch-local package ranges and evidence, release-ready at
-`8.0.0` and `9.0.0`; tag/publish remains pending. See the [root README](../../README.md)
-for branch status.
+`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 8 and 9 are released on
+their own branches with branch-local package ranges and evidence at `8.0.0` (tag
+`v8.0.0`) and `9.0.0` (tag `v9.0.0`). See the [root README](../../README.md) for branch
+status.
 
 ## Configure
 
@@ -178,8 +178,8 @@ automatically.
 
 ## Verification
 
-The EF10 release version is **`10.0.0`** and the branch is release-ready. The clean-clone
-release walkthrough on 2026-12-24 is recorded in the
+The EF10 release version is **`10.0.0`**, released from tag `v10.0.0` and published on
+NuGet. The clean-clone release walkthrough on 2026-12-24 is recorded in the
 [progress document](../../docs/efcore-opengauss-development-progress.md): offline solution
 **849 passed / 0 failed / 2 skipped** (unit 219, functional 17, specification 613/2);
 walkthrough build `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 90819 bytes
@@ -193,12 +193,14 @@ cleanup). The earlier full-fixture live provider run reached PG 224/0/0 and A/B/
 210/0/2; earlier isolated live packed consumer 5/5 modes and `dotnet-ef` 10.0.15 live
 update/rollback/scaffold-compile all modes also passed.
 
-Remote GitHub Actions CI run `51506001764` on commit `bcd091d` passed on `windows-latest`
+Remote GitHub Actions CI run `51527514881` on commit `78b7ce3` passed on `windows-latest`
 and `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs,
-Release tests, pack and package-shape validation; tag-only consumer skipped on push).
-Authorized `v10.0.0` tag creation, tag-run consumer execution, NuGet Trusted
-Publishing/OIDC confirmation and publication remain pending; no package has been
-published yet.
+Release tests, pack and package-shape validation). Tag workflow run `51532005014`
+(attempt 3) passed on `windows-latest` with Release tests, pack/shape validation, the
+isolated package consumer in PG/A/B/C/D, artifact upload and NuGet Trusted Publishing
+publish. `Sharp.OpenGauss.EntityFrameworkCore` `10.0.0` is published on NuGet; the
+published package matches the tag CI artifact entry-for-entry, with only NuGet's added
+`.signature.p7s` differing.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),

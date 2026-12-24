@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Design baseline v1.10 (release versions: EF Core 8 `8.0.0`, EF Core 9 `9.0.0`, EF Core 10 `10.0.0`; all three branches independently verified and release-ready; authorized tag/publish pending) |
+| Status | Design baseline v1.10 (release versions: EF Core 8 `8.0.0`, EF Core 9 `9.0.0`, EF Core 10 `10.0.0`; all three branches independently verified and released from tags `v8.0.0`, `v9.0.0`, `v10.0.0`; packages published on NuGet) |
 | Date | 2026-12-24 |
 | Goal | EF Core providers for openGauss 7.0.0 LTS across PG/A/B/C/D compatibility modes in one provider per EF major, built on public `OpenGaussConnector` APIs |
 | Scope/status | [Feature inventory](efcore-opengauss-feature-inventory.md) owns features, evidence and deferred capabilities |
@@ -175,9 +175,9 @@ the default solution so default CI needs no database or newly packed package.
 
 | EF Core | Branch | Release version | TFM / C# | EF dependency | Connector | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| 10 | `efcore/10.0` | `10.0.0` | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented; branch-local local/live/sample walkthrough and Windows/Linux CI verified; release-ready; tag/publish pending |
-| 9 | `efcore/9.0` | `9.0.0` | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Implemented; branch-local local/live/sample walkthrough and Windows/Linux CI verified; release-ready; tag/publish pending |
-| 8 | `efcore/8.0` | `8.0.0` | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | `[0.2.2]` | Implemented; branch-local local/live/sample walkthrough and Windows/Linux CI verified; release-ready; tag/publish pending |
+| 10 | `efcore/10.0` | `10.0.0` | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Released from tag `v10.0.0` (tag run `51532005014` verify+publish passed); published on NuGet |
+| 9 | `efcore/9.0` | `9.0.0` | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Released from tag `v9.0.0` (tag run `51532005359` verify+publish passed); published on NuGet |
+| 8 | `efcore/8.0` | `8.0.0` | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | `[0.2.2]` | Released from tag `v8.0.0` (tag run `51532004258` verify+publish passed); published on NuGet |
 
 `master` is the documentation/shared-policy baseline; `dev` is reserved for the next EF
 major (11). A release tag `vX.Y.Z` must equal `v<Version>` on the matching branch and pass
@@ -429,7 +429,7 @@ results are in the [progress document](efcore-opengauss-development-progress.md)
 | --- | --- | --- |
 | Connector is a `0.x` preview line and may change public APIs | Restore/behavior drift | Exact pin `[0.2.2]`; any upgrade is explicit, reruns all gates and updates the pin everywhere |
 | EF Core 8/9/10 branch evidence can drift or be copied across majors | False cross-version support claim | Keep branch-local evidence, matching package ranges (8.x/9.x/10.x) and the shared workflow aligned with `efcore.oceanbase` |
-| Tag workflow and package publication are pending for EF Core 10 `v10.0.0` (and sibling branches `v9.0.0`/`v8.0.0`); NuGet Trusted Publishing (OIDC) not verified | Cannot execute release | Confirm Trusted Publishing for `cocosip/efcore.opengauss` (`NuGet/login@v1`, user `virtual`), push the matching tag only with explicit authorization on that branch, verify tag-run consumer and published artifact |
+| NuGet Trusted Publishing policy is scoped to repository and workflow file | A renamed repository or workflow file breaks `NuGet/login@v1` with HTTP 401 | Policy is configured for `cocosip/efcore.opengauss`, workflow `ci-cd.yml`, profile `virtual`; tags `v8.0.0`/`v9.0.0`/`v10.0.0` published through it. Update the policy before renaming either |
 | Fixed single-node acceptance environment; HA/distributed/other versions untested | Support claims must stay bounded | Keep environment/mode matrix in inventory; require separate design/evidence before broadening |
 | Provider/public Connector type surface lacks some PostgreSQL types (rectangular rank-3+ arrays, multiranges, PostGIS, etc.) | Advertised parity would be false | Keep the deferred backlog explicit; implement as separate increments with acceptance criteria |
 | Server reports `server_version` 9.2.4 and lacks rowversion/backtick savepoint/wide temporal precision | Wrong version gates or unrealistic compatibility claims | Use Connector version/mode properties; document confirmed limits; never extrapolate PostgreSQL parity |
