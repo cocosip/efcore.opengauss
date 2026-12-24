@@ -3,7 +3,7 @@
 [![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/10.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
 [![NuGet](https://img.shields.io/badge/nuget-v10.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/10.0.0)
 [![NuGet downloads](https://img.shields.io/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Entity Framework Core provider for openGauss 7.0.0 LTS single-node deployments, built on the
 public [OpenGaussConnector](https://www.nuget.org/packages/OpenGaussConnector) ADO.NET API.
