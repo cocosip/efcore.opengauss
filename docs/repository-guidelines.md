@@ -15,10 +15,10 @@ supported behavior are owned by the [design baseline](efcore-opengauss-design.md
   default solution. `LiveTests`, `QuerySpecificationTests` and `PackageConsumer` are
   deliberately outside the default solution so offline CI cannot require a database or
   packed package.
-- Project files use SDK-style projects, `TargetFramework` from
+- Project files use SDK-style projects, `TargetFramework`/`Version` from
   `Directory.Build.props`, and central package versions from
-  `Directory.Packages.props`. Provider dependencies are bounded to the matching EF
-Core major and the exact pinned `OpenGaussConnector [0.2.2]`.
+  `Directory.Packages.props`. Provider dependencies are bounded to the matching EF Core
+  major; Connector versions are managed centrally there.
 
 ## Provider layers and ownership
 
@@ -42,8 +42,9 @@ interface with one implementation.
   `Microsoft.EntityFrameworkCore`. The options builder is
   `OpenGauss.EntityFrameworkCore.Infrastructure.OpenGaussDbContextOptionsBuilder`.
 - Public methods validate arguments at the boundary. Connection strings must be
-  non-blank; caller-supplied connections must be `OpenGaussConnection`; the provider
-  never rewrites a caller's connection string or disposes caller-owned connections.
+  non-blank; caller-supplied `DbConnection` values must be `OpenGaussConnection`; the
+  provider never rewrites a caller's connection string or disposes caller-owned
+  connections or data sources.
 - The provider name is `OpenGauss.EntityFrameworkCore` (assembly name). One provider
   supports all openGauss compatibility modes together (PG, A, B, C, D). The concrete
   SQL mode comes from the connection string/connection setting or
@@ -81,13 +82,13 @@ interface with one implementation.
   instant before the Connector boundary (scalar, literal and array element paths). Do
   not silently change session timezone.
 - Identity keys emit `serial`/`bigserial`/`smallserial` (D5) on supported generated
-  integer keys. Avoid overriding explicit defaults/computed columns. Batch size is one
-  modification command per SQL command in the first release.
+  integer keys. Avoid overriding explicit defaults/computed columns. Modification
+  batches default to one command; `MaxBatchSize(n)` is explicit opt-in (D6).
 - Mode-specific behavior is a documented contract: A treats empty string as NULL, B
-  uses MySQL-compatible identifier quoting/placeholders, C is Teradata-compatible and D
-  is the D compatibility mode. Keep the same provider and test each mode profile;
-  record any connector/server-limited mode difference as an explicit boundary rather
-  than silently changing CLR semantics.
+  uses backtick quoting and Connector-rewritten `@pN` placeholders, C is
+  Teradata-compatible and D is the D compatibility mode. Keep the same provider and test
+  each mode profile; record any connector/server-limited mode difference as an explicit
+  boundary rather than silently changing CLR semantics.
 
 ## Error handling, diagnostics and security
 
@@ -117,14 +118,15 @@ dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.cspr
 Run the narrowest test project that covers the change while developing, then the
 default solution gate. Package shape and isolated consumer checks belong to
 `tests/OpenGauss.EntityFrameworkCore.PackageConsumer` outside the default solution.
-Record pass/fail/skip counts, provider/EF/Connector versions and runtime profile in the
-progress document's existing rows; do not claim live acceptance without live evidence.
+Record pass/fail/skip counts and environment details in the progress document's existing
+summary; do not claim live acceptance without live evidence.
 
 ## Documentation maintenance
 
 - Update the owning document in place (design for contracts, inventory for feature
-  state/acceptance criteria, progress for task checkboxes and evidence).
-- Write docs in English, link with repository-relative paths, and keep credentials and
-  machine-specific absolute paths out of committed content.
-- Avoid new one-off plan/progress files. Keep plans and evidence in the existing
-  progress document and ignored `artifacts/` directory.
+  state/acceptance criteria, progress for verification summary and gates).
+- Write docs in English, link with repository-relative paths, and keep credentials,
+  machine-specific absolute paths, fixed Connector versions and ephemeral CI run/commit
+  references out of committed content.
+- Avoid new one-off plan/progress files. Keep evidence in the existing progress document
+  and ignored `artifacts/` directory.

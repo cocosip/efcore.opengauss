@@ -2,11 +2,10 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Design baseline v1.10 (release versions: EF Core 8 `8.0.0`, EF Core 9 `9.0.0`, EF Core 10 `10.0.0`; all three branches independently verified and released from tags `v8.0.0`, `v9.0.0`, `v10.0.0`; packages published on NuGet) |
-| Date | 2026-12-24 |
+| Status | Design baseline; EF Core 8, 9 and 10 have independent released branches and packages |
 | Goal | EF Core providers for openGauss 7.0.0 LTS across PG/A/B/C/D compatibility modes in one provider per EF major, built on public `OpenGaussConnector` APIs |
 | Scope/status | [Feature inventory](efcore-opengauss-feature-inventory.md) owns features, evidence and deferred capabilities |
-| Current evidence | [Development progress](efcore-opengauss-development-progress.md) owns results and release gates |
+| Current evidence | [Development progress](efcore-opengauss-development-progress.md) owns verification summary and release gates |
 
 ## 1. Goals and Scope
 
@@ -33,8 +32,9 @@
 - For each implemented branch, every compatibility mode has provider, SQL/type, query,
   write, transaction, migration and reverse-engineering evidence on openGauss 7.0.0 LTS.
 - The package contains only the branch TFM asset, an EF Core dependency bounded to the
-  matching major and the exact pinned `OpenGaussConnector [0.2.2]`. An isolated consumer
-  restores only the packed artifact plus public NuGet and passes.
+  matching major and the Connector dependency declared in
+  [Directory.Packages.props](../Directory.Packages.props). An isolated consumer restores
+  only the packed artifact plus public NuGet and passes.
 - Known unsupported features and unverified environments are documented in the
   [feature inventory](efcore-opengauss-feature-inventory.md). Skipped or unexecuted tests
   are never reported as passes.
@@ -48,7 +48,7 @@ It includes multiranges, PostGIS, precompiled/AOT/trimming, multiplexing and dep
 outside the fixed scope. Built-in ranges, `Collate`, HiLo, `OpenGaussDataSource`, opt-in
 NodaTime, opt-in batching, JSON-backed jagged arrays, native enum/composite/domain
 mappings, the stored-procedure/function scaffolder extension, EF bulk copy over Connector
-COPY and automatic database/schema creation in `EnsureCreated` are implemented and
+binary COPY and automatic database/schema creation in `EnsureCreated` are implemented and
 tracked in the inventory.
 
 Confirmed limitations of the fixed openGauss 7.0.0 target:
@@ -87,7 +87,7 @@ Confirmed limitations of the fixed openGauss 7.0.0 target:
 | D1 | Provider construction | Build an EF relational provider directly over public `OpenGaussConnector` APIs. Wrapping the Npgsql provider would add incompatible types and hide openGauss behavior. |
 | D2 | Version isolation | Use long-lived `efcore/10.0`, `efcore/9.0` and `efcore/8.0` branches, each targeting its matching TFM/EF major. Port feature groups deliberately; never merge one version's source into another. |
 | D3 | Compatibility mode | Support PG/A/B/C/D together. Derive an explicit mode from configured settings or `CompatibilityMode(mode)`, default to PG, and after open require the Connector-resolved mode to match; reject mismatches/unknown modes and close provider-created connections. Mode is part of service-provider hashing. |
-| D4 | Package and names | Default package `Sharp.OpenGauss.EntityFrameworkCore` (prefix property `OpenGaussPackagePrefix`), assembly/root namespace `OpenGauss.EntityFrameworkCore`, public `UseOpenGauss`/`IsOpenGauss` extensions in `Microsoft.EntityFrameworkCore`. Confirm the NuGet ID before publishing. |
+| D4 | Package and names | Package `Sharp.OpenGauss.EntityFrameworkCore` (prefix property `OpenGaussPackagePrefix`), assembly/root namespace `OpenGauss.EntityFrameworkCore`, public `UseOpenGauss`/`IsOpenGauss` extensions in `Microsoft.EntityFrameworkCore`. |
 | D5 | Identity keys | Use `serial`/`bigserial`/`smallserial` and `RETURNING` readback for supported generated integer keys. Identity syntax is not required for the first release. |
 | D6 | Write batching | Default to one command per modification batch (`MaxBatchSize=1`) for deterministic key readback, row counts and error attribution. `MaxBatchSize(n)` is opt-in; the batch consumes multiple result sets and is compatible with Connector `ReWriteBatchedInserts=true`. |
 | D7 | Default schema | Never hardcode `public`; emit unqualified objects for configured `search_path`, use the mode's quote style for explicit schemas and migration history, and include mode in caching where it affects annotations. |
@@ -105,8 +105,9 @@ Confirmed limitations of the fixed openGauss 7.0.0 target:
 | Design-time namespace | `OpenGauss.EntityFrameworkCore.Design` |
 | Implementation namespaces | `Internal`, `Storage`, `Query`, `Update`, `Migrations`, `Metadata`; internal unless an EF extension point requires public visibility |
 
-Public entry points accept a non-empty connection string or a caller-supplied
-`OpenGaussConnection`, with an optional options callback:
+Public entry points accept a non-empty connection string, a caller-supplied `DbConnection`
+that must be an `OpenGaussConnection`, or a caller-owned `OpenGaussDataSource`, with an
+optional options callback:
 
 ```csharp
 public static DbContextOptionsBuilder UseOpenGauss(
@@ -119,11 +120,15 @@ public static DbContextOptionsBuilder UseOpenGauss(
     DbConnection connection,
     Action<OpenGaussDbContextOptionsBuilder>? openGaussOptionsAction = null);
 
+public static DbContextOptionsBuilder UseOpenGauss(
+    this DbContextOptionsBuilder optionsBuilder,
+    OpenGaussDataSource dataSource,
+    Action<OpenGaussDbContextOptionsBuilder>? openGaussOptionsAction = null);
+
 public static bool IsOpenGauss(this DatabaseFacade databaseFacade);
 ```
 
-Generic `DbContextOptionsBuilder<TContext>` overloads mirror the builder shapes. The
-`DbConnection` overload rejects anything that is not an `OpenGaussConnection`.
+Generic `DbContextOptionsBuilder<TContext>` overloads mirror the builder shapes.
 
 ## 4. Repository Layout, Branches and Engineering Conventions
 
@@ -166,22 +171,23 @@ the default solution so default CI needs no database or newly packed package.
 - `Directory.Build.props` defines nullable enabled, implicit usings disabled, warnings as
   errors, deterministic builds and the branch `TargetFramework`/`LangVersion`.
 - `Directory.Packages.props` uses central package management. EF Core dependencies are
-  bounded to the matching major; `OpenGaussConnector` is exact-pinned to `[0.2.2]`.
+  bounded to the matching major; Connector versions are managed centrally there.
 - Test projects are non-packable and reference the provider by `ProjectReference` in the
   default solution. `PackageConsumer` and CLI tooling consumers restore only the packed
   package plus public NuGet, never the provider or Connector project.
 
 ### 4.3 Branch and Version Matrix
 
-| EF Core | Branch | Release version | TFM / C# | EF dependency | Connector | State |
-| --- | --- | --- | --- | --- | --- | --- |
-| 10 | `efcore/10.0` | `10.0.0` | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Released from tag `v10.0.0` (tag run `51532005014` verify+publish passed); published on NuGet |
-| 9 | `efcore/9.0` | `9.0.0` | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Released from tag `v9.0.0` (tag run `51532005359` verify+publish passed); published on NuGet |
-| 8 | `efcore/8.0` | `8.0.0` | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | `[0.2.2]` | Released from tag `v8.0.0` (tag run `51532004258` verify+publish passed); published on NuGet |
+| EF Core | Branch | Package line | TFM / C# | EF dependency | State |
+| --- | --- | --- | --- | --- | --- |
+| 10 | `efcore/10.0` | `10.y.z` (release `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | Released on NuGet |
+| 9 | `efcore/9.0` | `9.y.z` (release `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | Released on NuGet |
+| 8 | `efcore/8.0` | `8.y.z` (release `8.0.0`) | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | Released on NuGet |
 
-`master` is the documentation/shared-policy baseline; `dev` is reserved for the next EF
-major (11). A release tag `vX.Y.Z` must equal `v<Version>` on the matching branch and pass
-tag CI. No tag/push/publish occurs without explicit authorization.
+Connector dependency versions are declared only in `Directory.Packages.props`. `master` is
+the documentation/shared-policy baseline; `dev` is reserved for the next EF major (11). A
+release tag `vX.Y.Z` must equal `v<Version>` on the matching branch and pass tag CI. No
+tag/push/publish occurs without explicit authorization.
 
 ### 4.4 CI Gates
 
@@ -214,15 +220,14 @@ tag CI. No tag/push/publish occurs without explicit authorization.
 | `MicrosoftEntityFrameworkCoreExtensions.cs`, `OpenGaussDatabaseFacadeExtensions.cs` | Public `UseOpenGauss` overloads and `Database.IsOpenGauss()` |
 | `Infrastructure/OpenGaussDbContextOptionsBuilder.cs`, `Internal/OpenGaussOptionsExtension.cs` | Immutable provider options, mode propagation, service registration and cache hashing |
 | `Storage/OpenGaussRelationalConnection.cs` | Connection creation/ownership, open/close, mode/multiplexing validation and failure cleanup |
-| `Storage/OpenGaussTypeMappingSource.cs`, `OpenGaussScalarTypeMapping.cs`, `OpenGaussRangeTypeMapping.cs`, `OpenGaussMultidimensionalArrayTypeMapping.cs`, `OpenGaussNodaTimeTypeMapping.cs`, `OpenGaussJsonTypeMapping.cs`, `OpenGaussPrimitiveCollectionTypeMapping.cs`, `OpenGaussIntTypeMapping.cs` | CLR/store mappings, parameter configuration, literal generation, built-in ranges, rectangular multidimensional arrays, NodaTime scalars, JSON structural/scalar mappings, primitive arrays and integer mapping |
+| `Storage/*TypeMapping*.cs` | CLR/store mappings, parameter configuration, literals, built-in ranges, rectangular arrays, jagged arrays, NodaTime, JSON, primitive collections, native user types and integer mappings |
 | `Storage/OpenGaussSqlGenerationHelper.cs` | Mode-aware identifier quoting, schema qualification and `@pN` parameter placeholders |
 | `Query/OpenGaussQuerySqlGenerator.cs`, translators and visitors | Query SQL, mode-specific arithmetic/bitwise/parentheses, LIKE/string/math/temporal translations, raw SQL/materialization |
-| `Update/OpenGaussUpdateSqlGenerator.cs`, `OpenGaussModificationCommandBatchFactory.cs` | INSERT/UPDATE/DELETE, `RETURNING`, concurrency predicates, single-command batches, stored-procedure `CALL` generation |
+| `Update/OpenGaussUpdateSqlGenerator.cs`, `OpenGaussModificationCommandBatch.cs` | INSERT/UPDATE/DELETE, `RETURNING`, concurrency predicates, batching and stored-procedure `CALL` generation |
 | `Storage/OpenGaussDatabaseCreator.cs` | Existence/`CanConnect`, `EnsureCreated`/`EnsureDeleted` (maintenance connection resolved in `Auto` mode) |
 | `Migrations/OpenGaussHistoryRepository.cs`, `OpenGaussMigrationsSqlGenerator.cs` | History table, transaction-scoped migration lock, migration DDL, idempotent scripts |
 | `Metadata/` | Conventions, annotations, provider validators and value-generation conventions |
-| `Design/OpenGaussDesignTimeServices.cs`, model factory and code generator | Design-time services, reverse engineering and scaffolding through public catalog APIs |
-| `Storage/OpenGaussRetryingExecutionStrategy.cs` | Transient detection (including `57P01`), SQLSTATE validation and retry behavior |
+| `Design/OpenGaussDesignTimeServices.cs`, model factory, code generator and routine scaffolder | Design-time services, reverse engineering, scaffolding and routine metadata through public catalog APIs |
 | `ValueGeneration/` | HiLo sequence generator/selector and shared block state |
 
 Keep private helpers instead of single-implementation interfaces. Add provider classes only
@@ -270,52 +275,52 @@ where SQL, type mapping, conventions, DDL or catalog behavior actually differs.
 | `TimeSpan` | `interval` | Range/negative values follow tested Connector behavior |
 | `OpenGaussRange<int/long/decimal/DateTime>` | `int4range`, `int8range`, `numrange`, `tsrange`; explicit `daterange`/`tstzrange` via `HasColumnType` | Bounds/infinity/empty/null/equality; parameters/literals live-tested; multiranges absent on openGauss 7.0.0 |
 | `enum` | Underlying integer mapping by default; explicit native enum via `MapEnum<TEnum>` + `HasColumnType` | Native labels follow Connector's public type mapper/name translator; types must exist before a mapped context opens |
-| `T[,]` rectangular CLR arrays | Element store type + `[]` | Rank-2 arrays stored as one openGauss array; parameter/literal/null elements and DDL live-tested; jagged arrays use the JSON-backed mapping and rectangular rank-3+ arrays are not claimed |
+| `T[,]` rectangular CLR arrays | Element store type + `[]` | Rank-2 arrays stored as one openGauss array; parameter/literal/null elements and DDL live-tested; jagged arrays use the JSON-backed mapping and rank-3+ arrays are not claimed |
 | `T[][]` and nested jagged arrays (except `byte[][]`) | `jsonb` by default, or explicit `json`/`jsonb` | Provider JSON serializer preserves inner lengths including empty arrays; whole-value CRUD/update live-tested; SQL element translation is not claimed. `byte[][]` stays native `bytea[]` |
-| Native enum, composite and domain values | `gaussdb.type_name` via `HasColumnType` | Provider options `MapEnum`, `MapComposite`, `MapDomain`; Connector public `TypeMapper` is configured after `ReloadTypes()` on each open; whole composite round-trips, fields are not decomposed into SQL |
+| Native enum, composite and domain values | `schema.type_name` via `HasColumnType` | Provider options `MapEnum`, `MapComposite`, `MapDomain`; enum/composite mappings use Connector's public `TypeMapper` after `ReloadTypes()` on each open; domains use the underlying scalar CLR type. Whole composite round-trips, fields are not decomposed into SQL |
 | NodaTime `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetTime`, `OffsetDateTime`, `ZonedDateTime`, `Duration`, `Period` | `timestamptz`/`timestamp`/`date`/`time`/`timetz`/`interval` per plugin | Opt-in `UseNodaTime`; public plugin resolver applied on each open; UTC normalization for timestamp values; A-mode `LocalDate` uses timestamp conversion |
-| JSON/JSONB scalar string, `JsonTypePlaceholder` structural JSON, `OwnsOne(...).ToJson()` and `OwnsMany(...).ToJson()`/primitive collections | `json`/`jsonb` (collections extracted as `jsonb_array_elements`) | `OpenGaussJsonStringTypeMapping`/`OpenGaussStructuralJsonTypeMapping`, collection JSON reader/writers, `jsonb_array_elements` lateral translation and `jsonb_set` partial updates live-tested in PG/A/B/C/D |
+| JSON/JSONB scalar string, `JsonElement` structural JSON, `OwnsOne(...).ToJson()` and `OwnsMany(...).ToJson()`/primitive collections | `json`/`jsonb` (collections extracted as `jsonb_array_elements`) | Provider JSON string/structural mappings, collection JSON reader/writers, `jsonb_array_elements` lateral translation and `jsonb_set` partial updates live-tested in PG/A/B/C/D |
 | `char`, rectangular rank-3+ arrays, multiranges, spatial/custom types | Not claimed | Must fail clearly or remain explicitly unsupported; no textual coercion |
 
-Simple one-dimensional primitive arrays (including enum arrays and `DateTimeOffset[]`) and
-rectangular rank-2 multidimensional arrays (`T[,]`) are mapped and live-tested. Jagged
-`T[][]` arrays other than `byte[][]` use a provider JSON payload with lossless
-flatten/unflatten of inner lengths; `byte[][]` remains a native `bytea[]`. Rank-3+ arrays
-remain unsupported. Every parameter carries an explicit `DbType`/`DataTypeName` and
-`DBNull.Value` when null; `HasConversion` composes with underlying mappings; unknown/
-extension store types fail during model validation or mapping. Complex model mapping shapes
-(TPT/TPC, table splitting, complex types, TPH, relationships, owned types) are supported
-with their own model/DDL/query/CRUD tests as recorded in the inventory.
-JSON owned objects and collections use the structural JSON mapping, collection JSON
-reader/writers, lateral `jsonb_array_elements` table translation and `jsonb_set` partial
-updates; scalar/schema-qualified `HasDbFunction` mapping is handled by EF relational
-function translation, and stored-procedure CALL mapping is covered below; the
-`OpenGaussStoredProcedureScaffolder` design-time extension reads `pg_proc` metadata and
-emits routine signatures/templates.
-EF stored-procedure mappings (`InsertUsingStoredProcedure`,
-`UpdateUsingStoredProcedure`, `DeleteUsingStoredProcedure`) generate mode-aware `CALL`
-statements; output-only parameters are emitted as `NULL` in PG/A/C/D so Connector does not
-reject out-only bound parameters, and generated-key/rows-affected outputs propagate through
-EF's normal modification pipeline. B mode uses uservar output syntax and the modification
-batch normalizes Connector's string OUT uservar values to the `DbType` expected by EF before
-rows-affected and generated-key propagation.
-Reverse engineering uses EF's relational `DatabaseModel`, which has no routine shape.
-`OpenGaussStoredProcedureScaffolder` provides a separate catalog/code-generation extension:
-input-only functions emit compilable `HasDbFunction` mappings, while procedures and OUT
-parameter routines emit entity-mapping templates/comments because EF has no automatic
-procedure-to-entity association. Entity INSERT/UPDATE/DELETE stored-procedure mappings
-remain explicitly configured.
-JSON-backed jagged arrays preserve arbitrary inner lengths; native enum/composite/domain
-mappings round-trip through Connector's public `TypeMapper`;
-`DbContext.BulkCopy`/`BulkCopyAsync<TEntity>` inserts mapped scalar table rows using
-Connector's public binary COPY API with normal transaction participation. `EnsureCreated`
-automatically creates a missing target database (`OWNER` = connection username,
-`DBCOMPATIBILITY` = provider mode) and missing model schemas when the connection user has
-`CREATEDB`/`CREATE` privileges; permission failures are surfaced as server errors.
+Every parameter carries an explicit `DbType`/`DataTypeName` and `DBNull.Value` when null;
+`HasConversion` composes with underlying mappings; unknown/extension store types fail
+during model validation or mapping. Complex model mapping shapes (TPT/TPC, table
+splitting, complex types, TPH, relationships, owned types) are supported with their own
+model/DDL/query/CRUD tests as recorded in the inventory.
+
+Additional mapping and integration notes:
+
+- One-dimensional primitive arrays (including enum arrays and `DateTimeOffset[]`) and
+  rectangular rank-2 arrays (`T[,]`) are native openGauss arrays. Jagged `T[][]` arrays
+  other than `byte[][]` use a provider JSON payload with lossless flatten/unflatten of
+  inner lengths; rank-3+ arrays remain unsupported.
+- JSON owned objects and collections use the structural JSON mapping, collection JSON
+  readers/writers, lateral `jsonb_array_elements` table translation and `jsonb_set` partial
+  updates.
+- Scalar/schema-qualified `HasDbFunction` mapping is handled by EF relational function
+  translation. EF stored-procedure mappings (`InsertUsingStoredProcedure`,
+  `UpdateUsingStoredProcedure`, `DeleteUsingStoredProcedure`) generate mode-aware `CALL`
+  statements; output-only parameters are emitted as `NULL` in PG/A/C/D so Connector does
+  not reject out-only bound parameters, and generated-key/rows-affected outputs propagate
+  through EF's normal modification pipeline. B mode uses uservar output syntax and the
+  modification batch normalizes Connector's string OUT uservar values to the `DbType`
+  expected by EF.
+- Reverse engineering uses EF's relational `DatabaseModel`, which has no routine shape.
+  `OpenGaussStoredProcedureScaffolder` provides a separate catalog/code-generation
+  extension: input-only functions emit compilable `HasDbFunction` mappings, while
+  procedures and OUT parameter routines emit entity-mapping templates/comments because EF
+  has no automatic procedure-to-entity association. Entity INSERT/UPDATE/DELETE
+  stored-procedure mappings remain explicitly configured.
+- `DbContext.BulkCopy`/`BulkCopyAsync<TEntity>` inserts mapped scalar table rows using
+  Connector's public binary COPY API with normal transaction participation. `EnsureCreated`
+  automatically creates a missing target database (`OWNER` = connection username,
+  `DBCOMPATIBILITY` = provider mode) and missing model schemas when the connection user has
+  `CREATEDB`/`CREATE` privileges; permission failures are surfaced as server errors.
 
 ### 5.5 SQL Generation, Queries, Writes and Transactions
 
-- **SQL/identifiers:** PG/A/C/D double quotes, B backticks; embedded quotes are escaped. `EF.Functions.Collate` is translated with a mode-quoted collation identifier.
+- **SQL/identifiers:** PG/A/C/D double quotes, B backticks; embedded quotes are escaped.
+  `EF.Functions.Collate` is translated with a mode-quoted collation identifier.
   Unqualified names follow `search_path`; explicit schemas qualify. Parameters are named
   `@pN` and rewritten by the Connector for the mode; literals escape single quotes and
   reject NUL. LIKE handles `%`, `_` and escape characters; A mode uses `ESCAPE chr(1)` for
@@ -329,9 +334,9 @@ automatically creates a missing target database (`OWNER` = connection username,
   translation errors and never silently evaluate predicates on the client.
 - **Primitive collections/raw SQL:** One-dimensional collections follow EF10
   `ParameterTranslationMode`, `EF.Constant`, `EF.Parameter` and `EF.MultipleParameters`.
-  The translation uses `unnest(...) WITH ORDINALITY` with ordinality ordering so index/`ElementAt`
-  operations are deterministic and do not trigger EF row-limiting warnings.
-  Raw `FromSql*`, `SqlQuery*` and `ExecuteSql*` are supported, including Connector
+  The translation uses `unnest(...) WITH ORDINALITY` with ordinality ordering so
+  index/`ElementAt` operations are deterministic and do not trigger EF row-limiting
+  warnings. Raw `FromSql*`, `SqlQuery*` and `ExecuteSql*` are supported, including Connector
   placeholder parsing and materialization. Set-based single-table `ExecuteUpdate`/
   `ExecuteDelete` use branch-appropriate setter APIs. `EF.Functions.Collate` uses the
   database's available collation names (for example `C`), which were live-tested.
@@ -353,11 +358,10 @@ automatically creates a missing target database (`OWNER` = connection username,
   failures. `EnsureCreated` creates a missing target database and missing model schemas
   (when the connection user has `CREATEDB`/`CREATE` privileges), then creates the current
   model's tables, keys, indexes and sequences; it does not change `search_path`.
-  `EnsureDeleted` follows
-  EF's destructive semantics (may drop the database); its maintenance connection uses
-  Connector-resolved `Auto` mode and quotes the target name for that session so a target
-  mode may differ from the maintenance database. Live tests use only dedicated authorized
-  databases.
+  `EnsureDeleted` follows EF's destructive semantics (may drop the database); its
+  maintenance connection uses Connector-resolved `Auto` mode and quotes the target name for
+  that session so a target mode may differ from the maintenance database. Live tests use
+  only dedicated authorized databases.
 - Migrations history is unqualified unless configured; history table schema/name follow
   options. EF9/10 implement `IHistoryRepository.AcquireDatabaseLock` with a transaction-
   scoped `LOCK TABLE <history> IN EXCLUSIVE MODE`, released by commit/rollback/error. EF8
@@ -392,17 +396,20 @@ capability decisions. This design does not duplicate that status.
 | --- | --- |
 | TFM/C# | `net8.0`/C# 12, `net9.0`/C# 13, `net10.0`/latest; branch-local properties, no shared binaries |
 | Collection parameter modes | EF10 has `ParameterTranslationMode`, `EF.Parameter` and `EF.MultipleParameters`; EF8/9 support their own APIs only |
+| Primitive/constant/empty collections | EF10 supports all parameter translation modes; EF9 supports `EF.Constant` and constant/empty collection behavior; EF8 defaults to one array parameter with no `EF.Constant` and rejects empty inline collection roots |
+| Operators | EF8 `SqlBinaryExpression` has no `ExclusiveOr`; integer XOR is not SQL-translated on that branch. EF9/10 branch translators own their supported operator sets |
+| Runtime seeding and pending model changes | EF8 has `HasPendingModelChanges()` but no `UseSeeding`/`UseAsyncSeeding` or `PendingModelChangesWarning`; EF9/10 expose the EF9+ APIs |
 | `ExecuteUpdate`/`ExecuteDelete` | EF8/9 expression-tree setters; EF10 lambda setters; independent branch visitors |
 | Migration lock/history | EF8 has no `IMigrationsDatabaseLock` (external serialization); EF9/10 implement transaction-scoped lock |
 | Migrations generator signatures | Override only the target branch's method signatures; rerun SQL tests per branch |
-| Query filters | EF8 unnamed filters; EF10 named filters with selective disabling |
-| Design-time/model features | Compiled models are P1 on each branch; claim only tested provider capabilities |
+| Query filters | EF8/9 unnamed filters; EF10 named filters with selective disabling |
+| Design-time/model features | Compiled models are P1 on each branch; EF8 requires public mapping classes with public static `Default`; claim only tested branch capabilities |
 | Specification packages | Pin the matching EF major package; never share test code across majors without adaptation |
 
 Branch rules: compile only against the branch EF major; treat internal/semi-public APIs as
-version-local and verify signatures on that branch; never hide API changes with reflection or
-broad catch blocks; port shared fixes deliberately with independent tests; patch/Connector
-updates rerun branch tests and package checks.
+version-local and verify signatures on that branch; never hide API changes with reflection
+or broad catch blocks; port shared fixes deliberately with independent tests;
+patch/Connector updates rerun branch tests and package checks.
 
 ## 7. Testing and Acceptance Strategy
 
@@ -410,30 +417,30 @@ updates rerun branch tests and package checks.
 | --- | --- | --- | --- |
 | Unit tests | Options/validation, SQL/identifiers, mappings, parameters, `RETURNING`, service graph | Yes | Offline; minimal assertions for SQL and error paths |
 | Functional tests | EF model/query/write pipeline orchestration without a real database | Yes | Offline, complements unit tests |
-| Specification tests | Selected official Relational model-builder families; skipped cases documented | Yes | Recorded passes/skips; skips never pass |
+| Specification tests | Selected official Relational model-builder families where shipped; skipped cases documented | Yes | Recorded passes/skips; skips never pass |
 | Query specification tests | Official store-backed query families across PG/A/B/C/D | No, opt-in live | Recorded per-mode counts and cleanup; skips are documented boundaries |
-| Package-consumer test | Isolated packed provider plus public Connector; dependency/asset shape and CRUD/migration | After pack | Restores/is runs only from packed feed + public NuGet; no project-reference leak |
+| Package-consumer test | Isolated packed provider plus public Connector; dependency/asset shape and CRUD/migration | After pack | Restores/runs only from packed feed + public NuGet; no project-reference leak |
 | CLI tooling consumer | Isolated `dotnet ef migrations`/`script`/`update`/`rollback`/`scaffold` | After pack or manually | Generated model compiles and uses `UseOpenGauss` |
 | Live tests | Real openGauss 7.0.0 LTS in PG/A/B/C/D: types, queries, concurrency, transactions, migrations, reverse engineering, retry | No, explicit opt-in | Environment fingerprint + per-mode counts; authorized objects cleaned up |
 
 Live configuration comes only from external environment variables. Record provider/EF/
-Connector/runtime/server versions, mode and pass/fail/skip counts; never commit credentials.
-Boundary/negative tests are required for unsupported modes, unknown types, unsupported
-expressions, cancellation and failed writes. Package checks verify only the target
-`lib/netX.0` asset, README/symbols, dependency ranges and no leaked references. Current
-results are in the [progress document](efcore-opengauss-development-progress.md).
+Connector/runtime/server environment, mode and pass/fail/skip counts; never commit
+credentials. Boundary/negative tests are required for unsupported modes, unknown types,
+unsupported expressions, cancellation and failed writes. Package checks verify only the
+target `lib/netX.0` asset, README/symbols, dependency ranges and no leaked references.
+Current results are in the [progress document](efcore-opengauss-development-progress.md).
 
 ## 8. Risks and Open Items
 
 | Risk / open item | Impact | Closure |
 | --- | --- | --- |
-| Connector is a `0.x` preview line and may change public APIs | Restore/behavior drift | Exact pin `[0.2.2]`; any upgrade is explicit, reruns all gates and updates the pin everywhere |
+| Connector is a `0.x` preview line and may change public APIs | Restore/behavior drift | Connector versions are managed centrally in `Directory.Packages.props`; any upgrade is explicit, reruns all gates and updates the declaration in one place |
 | EF Core 8/9/10 branch evidence can drift or be copied across majors | False cross-version support claim | Keep branch-local evidence, matching package ranges (8.x/9.x/10.x) and the shared workflow aligned with `efcore.oceanbase` |
-| NuGet Trusted Publishing policy is scoped to repository and workflow file | A renamed repository or workflow file breaks `NuGet/login@v1` with HTTP 401 | Policy is configured for `cocosip/efcore.opengauss`, workflow `ci-cd.yml`, profile `virtual`; tags `v8.0.0`/`v9.0.0`/`v10.0.0` published through it. Update the policy before renaming either |
+| NuGet Trusted Publishing policy is scoped to repository and workflow file | A renamed repository or workflow file breaks `NuGet/login@v1` with HTTP 401 | Keep the policy configured for the repository and workflow `ci-cd.yml`; update the policy before renaming either |
 | Fixed single-node acceptance environment; HA/distributed/other versions untested | Support claims must stay bounded | Keep environment/mode matrix in inventory; require separate design/evidence before broadening |
 | Provider/public Connector type surface lacks some PostgreSQL types (rectangular rank-3+ arrays, multiranges, PostGIS, etc.) | Advertised parity would be false | Keep the deferred backlog explicit; implement as separate increments with acceptance criteria |
 | Server reports `server_version` 9.2.4 and lacks rowversion/backtick savepoint/wide temporal precision | Wrong version gates or unrealistic compatibility claims | Use Connector version/mode properties; document confirmed limits; never extrapolate PostgreSQL parity |
-| Default CI has no database; live results can drift with environment/Connector | False pass from stale evidence | Keep live tests opt-in, record fingerprints/cleanup, rerun on release or dependency changes |
+| Default CI has no database; live results can drift with environment/Connector | False pass from stale evidence | Keep live tests opt-in, record environments/cleanup, rerun on release or dependency changes |
 
 ## 9. References
 
@@ -442,9 +449,8 @@ results are in the [progress document](efcore-opengauss-development-progress.md)
 - [cocosip/opengauss-connector-dotnet](https://github.com/cocosip/opengauss-connector-dotnet):
   public Connector API, compatibility-mode surface and catalog behavior.
 - [NuGet: OpenGaussConnector](https://www.nuget.org/packages/OpenGaussConnector): public
-  package versions including the adopted exact `0.2.2`.
+  package documentation.
 - [npgsql/efcore.pg](https://github.com/npgsql/efcore.pg): reference only for EF relational
   provider structure; not a runtime dependency.
-- [EF Core 9 What's New](https://learn.microsoft.com/ef/core/what-is-new/ef-core-9.0/whatsnew),
-  [EF Core 10 What's New](https://learn.microsoft.com/ef/core/what-is-new/ef-core-10.0/whatsnew),
+- [EF Core 10 What's New](https://learn.microsoft.com/ef/core/what-is-new/ef-core-10.0/whatsnew),
   [Writing a Database Provider](https://learn.microsoft.com/ef/core/providers/writing-a-provider).
