@@ -11,8 +11,8 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 9.0.0
 ```
 
 Target framework: `net9.0`. EF Core dependency: `[9.0.0, 10.0.0)`.
-`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 10 is implemented on
-`efcore/10.0` with its own evidence; EF Core 8 is not started. See the
+`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 10 and 8 are implemented on
+`efcore/10.0` and `efcore/8.0` with their own evidence and CI. See the
 [root README](../../README.md) for branch status.
 
 ## Configure
@@ -140,7 +140,8 @@ Not implemented by the provider (not a server-unsupported claim):
 - Rectangular rank-3+ arrays, multiranges (absent from the fixed openGauss 7.0.0 server), PostGIS,
   precompiled queries/Native AOT/trimming claims, EF multiplexing and distributed
   transaction promotion.
-- openGauss 6.0.6, HA/primary-standby or modes outside PG/A/B/C/D; EF Core 8 branch.
+- openGauss 6.0.6, HA/primary-standby or modes outside PG/A/B/C/D; binaries or evidence
+  from another EF Core major branch.
 
 Confirmed limits of the fixed openGauss 7.0.0 target: `rowversion` is unavailable;
 temporal precision is `0..6` (precision 7/12 tests are unsupported); B-mode savepoint names
@@ -182,9 +183,11 @@ The current EF9 evidence is recorded in the
 skipped and A/B/C/D 210 passed / 2 skipped; official query-spec 363 passed / 8 skipped /
 0 failed per mode; packed isolated consumer live in PG/A/B/C/D; `dotnet-ef` 9.0.0 live
 update/rollback/scaffold-compile in PG/A/B/C/D; live migration sample PASS and feature
-probe 60/60. EF9 remote CI/Linux evidence, tag-run consumer and NuGet publication remain
-pending push and explicit authorization. EF Core 10's separate evidence on `efcore/10.0`
-does not replace EF9 acceptance.
+probe 60/60. Remote Windows/Linux GitHub Actions CI run `51505749565` passed on `5144a11`
+with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs, Release tests, pack and
+package-shape validation; tag-only consumer skipped on push). Tag-run consumer and NuGet
+publication remain pending explicit authorization. EF Core 10/8 separate evidence does not
+replace EF9 acceptance.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),

@@ -23,9 +23,11 @@ scope and the explicit "not implemented yet" list.
   matrix PG 217 passed/1 skipped and A/B/C/D 210 passed/2 skipped; official query-spec
   363 passed/8 skipped/0 failed per mode; `dotnet-ef` 9.0.0 live update/rollback/scaffold
   compile passed in all modes; live migration sample PASS and feature probe 60/60.
-- **Feature state:** **64 Verified, 4 Implemented, 1 Not started** — PKG-02/PKG-03 await
-  Linux remote CI, PKG-04 awaits the tag-run consumer, PKG-05 awaits remote CI; PKG-09 is
-  release execution.
+  Remote GitHub Actions run `51505749565` on commit `5144a11` passed on `windows-latest`
+  and `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs,
+  Release tests, pack and package-shape validation; tag-only consumer skipped on push).
+- **Feature state:** **67 Verified, 1 Implemented, 1 Not started** — PKG-04 awaits the
+  tag-run consumer and PKG-09 is release execution.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT/trimming
@@ -33,11 +35,11 @@ scope and the explicit "not implemented yet" list.
   compatibility modes outside the fixed scope remain deferred. EF9 includes JSON-backed
   jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
   scaffolder extension, EF bulk copy and automatic database/schema creation.
-- **What is left before release:** push `efcore/9.0` (explicit authorization) and confirm
-  the Windows/Linux remote CI and Linux-side evidence; then confirm version/Trusted
-  Publishing/OIDC and run the authorized tag/publish workflow, including the tag-run
-  consumer. EF Core 10 on `efcore/10.0` passed local and remote CI on `774771c`; its
-  separate tag/publish execution remains pending. EF Core 8 is not started. See
+- **What is left before release:** confirm version `9.0.0` and NuGet Trusted
+  Publishing/OIDC, then run the authorized tag/publish workflow, including the tag-run
+  consumer. EF Core 10 on `efcore/10.0` passed local/live and Windows/Linux CI run
+  `51506001764`; EF Core 8 on `efcore/8.0` passed its branch-local gates and run
+  `51505859355`; their tag/publish execution remains pending. See
   [development progress](efcore-opengauss-development-progress.md).
 
 ## Document ownership

@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Design baseline v1.5 (EF Core 9 ported and live-verified in PG/A/B/C/D; EF9 remote CI/release pending; EF10 implemented on its branch; EF8 not started) |
+| Status | Design baseline v1.6 (EF Core 9, 8 and 10 implemented and independently verified; each passed local/live evidence and Windows/Linux CI; tag/publish pending) |
 | Date | 2026-12-24 |
 | Goal | EF Core providers for openGauss 7.0.0 LTS across PG/A/B/C/D compatibility modes in one provider per EF major, built on public `OpenGaussConnector` APIs |
 | Scope/status | [Feature inventory](efcore-opengauss-feature-inventory.md) owns features, evidence and deferred capabilities |
@@ -13,8 +13,8 @@
 ### 1.1 Goals
 
 - Ship `Sharp.OpenGauss.EntityFrameworkCore` with `UseOpenGauss(...)` as the public entry
-  point, targeting `net9.0` on `efcore/9.0` and independent `net10.0`/`net8.0` branches
-  (EF Core 10 implemented on `efcore/10.0`; EF Core 8 not started).
+  point, targeting `net9.0` on `efcore/9.0`, `net10.0` on `efcore/10.0` and `net8.0` on
+  `efcore/8.0`, each with its own EF Core package range and acceptance evidence.
 - Use the standard EF Core relational pipeline for modeling, common LINQ queries, writes,
   transactions/savepoints, schema creation, migrations and reverse engineering.
 - Support the Connector-exposed openGauss compatibility modes **PG, A, B, C and D** in one
@@ -59,8 +59,8 @@ Confirmed limitations of the fixed openGauss 7.0.0 target:
   doubled-backtick identifiers are not accepted; the Connector surfaces a clear
   `NotSupportedException`.
 - Only single-node openGauss 7.0.0 in PG/A/B/C/D is in acceptance scope. openGauss 6.0.6,
-  HA/primary-standby, distributed transactions, other modes and EF8/9 are unverified/not
-  claimed.
+  HA/primary-standby, distributed transactions, other modes and cross-branch binaries are
+  unverified/not claimed.
 
 ## 2. Constraints and Verified Facts
 
@@ -175,9 +175,9 @@ the default solution so default CI needs no database or newly packed package.
 
 | EF Core | Branch | Package line | TFM / C# | EF dependency | Connector | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| 10 | `efcore/10.0` | `10.y.z` (current `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented; local and Windows/Linux CI verified; tag/publish pending |
-| 9 | `efcore/9.0` | `9.y.z` (current `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Implemented; offline + live PG/A/B/C/D provider/query-spec/package/CLI/samples verified; remote CI and release pending |
-| 8 | `efcore/8.0` | `8.y.z` when implemented | `net8.0` / 12.0 planned | `[8.0.0, 9.0.0)` | `[0.2.2]` planned | Not started; branch reserved |
+| 10 | `efcore/10.0` | `10.y.z` (current `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented; local/live and Windows/Linux CI verified; tag/publish pending |
+| 9 | `efcore/9.0` | `9.y.z` (current `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Implemented; branch-local local/live and Windows/Linux CI verified; tag/publish pending |
+| 8 | `efcore/8.0` | `8.y.z` (current `8.0.0`) | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | `[0.2.2]` | Implemented; branch-local local/live and Windows/Linux CI verified; tag/publish pending |
 
 `master` is the documentation/shared-policy baseline; `dev` is reserved for the next EF
 major (11). A release tag `vX.Y.Z` must equal `v<Version>` on the matching branch and pass
@@ -185,17 +185,17 @@ tag CI. No tag/push/publish occurs without explicit authorization.
 
 ### 4.4 CI Gates
 
-- Push/PR to `master` or `efcore/**`: Windows and Linux, Release build/test of the default
-  solution, pack and package-shape verification; non-tag versions are prerelease and never
-  published.
+- Push/PR to `master` or `efcore/**`: Windows and Linux with .NET 10/9/8 SDK setup,
+  Release build/test of the default solution, pack and package-shape verification;
+  non-tag versions are prerelease and never published.
 - Packed consumers use a local feed containing only the newly packed provider plus public
   NuGet and prove no project-reference leak. `ToolingConsumer` separately exercises
   `dotnet ef` migration/scaffold flows.
 - Live tests never run in default CI; they are explicit commands with external secrets and
   authorized cleanup.
-- Tag verification runs on Windows, packs, runs the isolated consumer and a separate
-  protected publish job publishes via NuGet Trusted Publishing/OIDC after repository
-  configuration and explicit authorization.
+- Tag verification runs on Windows, packs, runs the isolated consumer in all five modes
+  and a separate protected publish job publishes via NuGet Trusted Publishing/OIDC after
+  repository configuration and explicit authorization.
 
 ## 5. Provider Architecture
 
@@ -429,8 +429,8 @@ results are in the [progress document](efcore-opengauss-development-progress.md)
 | Risk / open item | Impact | Closure |
 | --- | --- | --- |
 | Connector is a `0.x` preview line and may change public APIs | Restore/behavior drift | Exact pin `[0.2.2]`; any upgrade is explicit, reruns all gates and updates the pin everywhere |
-| EF Core 9 live/query/CLI/sample acceptance passed on Windows; EF9 remote CI and Linux proof are pending; EF Core 8 branch is not started | Repository-wide three-branch goal incomplete; EF9 cannot claim release readiness | Push `efcore/9.0` with explicit authorization, confirm Windows/Linux CI and Linux live evidence; then port EF8 feature groups with its own gates; never reuse EF10 evidence |
-| EF Core 10 tag workflow and package publication are pending; EF9 release is later; NuGet Trusted Publishing (OIDC) not verified | Cannot claim release readiness | Confirm Trusted Publishing for `cocosip/efcore.opengauss` (`NuGet/login@v1`, user `virtual`), push `v10.0.0` or `v9.0.0` only with explicit authorization on the matching branch, verify tag-run consumer and published artifact |
+| EF Core 8/9/10 branch evidence can drift or be copied across majors | False cross-version support claim | Keep branch-local evidence, matching package ranges (8.x/9.x/10.x) and the shared workflow aligned with `efcore.oceanbase` |
+| EF Core 9/10 tag workflow and package publication are pending; NuGet Trusted Publishing (OIDC) not verified | Cannot claim release readiness | Confirm Trusted Publishing for `cocosip/efcore.opengauss` (`NuGet/login@v1`, user `virtual`), push `v9.0.0` or `v10.0.0` only with explicit authorization on the matching branch, verify tag-run consumer and published artifact |
 | Fixed single-node acceptance environment; HA/distributed/other versions untested | Support claims must stay bounded | Keep environment/mode matrix in inventory; require separate design/evidence before broadening |
 | Provider/public Connector type surface lacks some PostgreSQL types (rectangular rank-3+ arrays, multiranges, PostGIS, etc.) | Advertised parity would be false | Keep the deferred backlog explicit; implement as separate increments with acceptance criteria |
 | Server reports `server_version` 9.2.4 and lacks rowversion/backtick savepoint/wide temporal precision | Wrong version gates or unrealistic compatibility claims | Use Connector version/mode properties; document confirmed limits; never extrapolate PostgreSQL parity |
