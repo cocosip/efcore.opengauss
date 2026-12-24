@@ -15,10 +15,12 @@ the [design baseline](efcore-opengauss-design.md).
 ## 1. Current Status
 
 - **EF10 implementation and acceptance are complete.** Local tests, live matrix, package,
-  CLI and samples pass with Connector 0.2.2. Commit `774771c` is pushed to
-  `origin/efcore/10.0`, and remote GitHub Actions run `51297632920` passed on both
-  `windows-latest` and `ubuntu-latest` (Release tests, pack and isolated package
-  verification). Tag creation and NuGet publication have not run.
+  CLI and samples pass with Connector 0.2.2. Commit `bcd091d` is pushed to
+  `origin/efcore/10.0`, and remote GitHub Actions run `51506001764` passed on both
+  `windows-latest` and `ubuntu-latest` with the `efcore.oceanbase`-aligned workflow
+  (.NET 10/9/8 SDK setup, Release tests, pack and package-shape verification; tag-only
+  consumer and upload skipped on the push run). Tag creation and NuGet publication have
+  not run.
 - **Feature state:** 67 of 69 feature rows are `Verified`; PKG-04 is `Implemented`
   awaiting the tag-run consumer; PKG-09 release execution is `Not started`. See the
   [inventory summary](efcore-opengauss-feature-inventory.md#1-status-summary).
@@ -26,37 +28,38 @@ the [design baseline](efcore-opengauss-design.md).
   capabilities are explicitly listed in the
   [inventory](efcore-opengauss-feature-inventory.md#4-explicitly-deferred-capabilities-not-counted-as-features).
   Opt-in provider/catalog/migration/tooling/query-spec/sample evidence is recorded below.
-- **EF Core 8 and 9 branches are not started.** `efcore/8.0` and `efcore/9.0` are reserved
-  for independent ports; EF10 evidence cannot be reused as their acceptance. EF Core 9 is
-  the next increment.
+- **EF Core 9 and 8 branches are implemented on independent branches.** Each has its own
+  local/live evidence and passed Windows/Linux CI (runs `51505749565` on `5144a11` and
+  `51505859355` on `e0febfc`); EF10 evidence is not reused as their acceptance. Package
+  lines stay major-specific: EF8 net8/EF Core `[8.0.0,9.0.0)`, EF9 net9/EF Core
+  `[9.0.0,10.0.0)` and EF10 net10/EF Core `[10.0.0,11.0.0)`.
 
 ### Milestones
 
 | Milestone | State | Summary |
 | --- | --- | --- |
 | M1 EF10 vertical slice | Complete locally and in remote CI | Offline suite, package, live matrix, query specs, CLI and samples pass; Windows/Linux CI passed |
-| M2 EF9/EF8 vertical slices | Not started | Reserved branches; no port or package yet |
-| M3 All-branch core complete | Not started for EF8/9 | EF10 core implemented; EF8/9 must adapt version-local APIs and run their own gates |
-| M4 Live-database acceptance | EF10 passed | PG/A/B/C/D provider, query-spec, consumer and samples passed; EF8/9 not run |
+| M2 EF9/EF8 vertical slices | Implemented and CI verified on their branches | `efcore/9.0` and `efcore/8.0` passed branch-local offline/live gates and Windows/Linux CI |
+| M3 All-branch core complete | Implemented on all three branches | EF10, EF9 and EF8 core implemented and independently verified; tag consumer/publish remain |
+| M4 Live-database acceptance | Passed on all three branches (Windows) | PG/A/B/C/D provider, query-spec, consumer and samples passed per branch; Linux live proof remains branch-local gap |
 | M5 Release readiness | Pending tag/publish only | Branch CI passed; tag-run consumer, publish and explicit authorization remain |
 
 ## 2. Release Gates and Remaining Work
 
 | Gate / task | State | What remains and done condition |
 | --- | --- | --- |
-| CI-01 / PKG-05 — remote CI | Passed | GitHub Actions run `51297632920` on push to `efcore/10.0` @ `774771c`: `verify` jobs on `windows-latest` and `ubuntu-latest` both succeeded (Release tests, pack and isolated package verification); `publish` skipped because the run was not a tag. |
-| PKG-02 / PKG-03 — Linux test evidence | Passed | Linux and Windows CI run the Release default solution and package checks. Live and query-spec acceptance remains local Windows evidence as recorded below. |
-| TST-04 / PKG-04 — tag package consumer | Local and push-CI pass; tag run pending | Local isolated offline/live consumers pass and the push CI ran the isolated consumer against the packed artifact; the tag workflow must still run the consumer against the exact tagged artifact. |
+| CI-01 / PKG-05 — remote CI | Passed | GitHub Actions run `51506001764` on push to `efcore/10.0` @ `bcd091d`: `verify` jobs on `windows-latest` and `ubuntu-latest` both succeeded (.NET 10/9/8 SDKs, Release tests, pack and `Verify-Package.ps1` shape validation); tag-only consumer and `publish` skipped because the run was not a tag. |
+| PKG-02 / PKG-03 — Linux test evidence | Passed | Linux and Windows CI run the Release default solution and package checks in run `51506001764`. Live and query-spec acceptance remains local Windows evidence as recorded below. |
+| TST-04 / PKG-04 — tag package consumer | Local pass; tag run pending | Local isolated offline/live consumers pass in all five modes. The aligned workflow runs the isolated consumer only on matching release tags, so it has not run against a tagged artifact yet. |
 | REL-02 / PKG-09 — release execution | Not started | Current source version `10.0.0` is not published on NuGet. Confirm the release version and NuGet Trusted Publishing (OIDC, `NuGet/login@v1`, user `virtual`), push tag `v10.0.0` only with explicit authorization, and let tag CI run the tag consumer and publish job. |
-| EF8/EF9 branches | Not started | Separate branches must port feature groups and rerun offline/live/package gates; EF9 is the next increment and not part of EF10 closure. |
+| EF8/EF9 branches | Implemented and branch-local CI passed | Runs `51505859355` (`efcore/8.0` @ `e0febfc`) and `51505749565` (`efcore/9.0` @ `5144a11`) passed Windows/Linux jobs with net8/net9 package lines; neither is evidence for EF10 closure. |
 
 ### Immediate release order
 
 1. Confirm the release version: current source is `10.0.0` and that package is not on
    NuGet. Update version references if a different version is chosen.
-2. Push the documentation commit and confirm branch CI on that commit (the current
-   `774771c` already passed Windows/Linux CI; this documentation commit is local until
-   pushed).
+2. Keep the latest code commit `bcd091d` green on branch CI (run `51506001764` passed
+   Windows/Linux) and push this documentation update with its CI confirmation.
 3. Confirm NuGet Trusted Publishing/OIDC is configured for `cocosip/efcore.opengauss`
    with the workflow's `NuGet/login@v1` user `virtual`.
 4. Create and push tag `v10.0.0` only after explicit authorization; tag CI must pass the
@@ -65,6 +68,18 @@ the [design baseline](efcore-opengauss-design.md).
    closure. No tag has been created and no package has been published.
 
 ## 3. Ordered Gaps Closed in This Increment
+
+- **CI/CD alignment and NuGet audit fixes (2026-12-24):** `.github/workflows/ci-cd.yml`
+  mirrors `efcore.oceanbase` across `efcore/8.0`, `efcore/9.0` and `efcore/10.0`:
+  branch/PR runs on Windows and Linux with .NET 10/9/8 SDK setup, Release tests, pack and
+  package-shape verification; matching release tags run the isolated consumer in
+  PG/A/B/C/D and upload one `*.nupkg` for the protected Trusted Publishing job. EF8 keeps
+  net8 packages inside EF Core `[8.0.0,9.0.0)` (`System.Security.Cryptography.Pkcs`
+  8.0.2, `.Xml` 8.0.5, `Microsoft.Extensions.Caching.Memory` 8.0.1, `System.Text.Json`
+  8.0.6). EF9 keeps net9 packages inside EF Core `[9.0.0,10.0.0)` (Pkcs/Xml 9.0.23,
+  `Microsoft.Build.Tasks.Core` 17.8.43 override for specification tests). EF10 keeps
+  net10 packages inside EF Core `[10.0.0,11.0.0)` (Pkcs/Xml 10.0.16). Remote runs
+  `51505859355`, `51505749565` and `51506001764` all passed Windows/Linux jobs.
 
 - **Optional PG permission/delete fixtures on Connector 0.2.2:** passed with the original
   `CompatibilityMode=PG` delete connection; PG live acceptance with optional fixtures
@@ -165,7 +180,8 @@ Commands run on the local Windows acceptance environment. Raw logs are under ign
 | Live package consumer | Packed consumer with `OPENGAUSS_CONSUMER_LIVE=1`, dedicated mode databases | Pass 5/5 modes: `live=live-crud-transaction-migration-ok` | `package-consumer-live-{pg,a,b,c,d}-023.log` |
 | Isolated CLI | Packed feed + `dotnet ef` 10.0.15 in PG/A/B/C/D | Migrations add/script/update/rollback/scaffold pass; scaffold builds 0 warnings/0 errors | `ef022-*` logs |
 | Samples | `OpenGaussProviderFeatureProbe --mode all`; `Run-Migrations.ps1 -Mode All` | Feature probe 60 passed / 0 failed; migration sample PASS in all five modes | `sample-probe-022.log`, `sample-migrations-022.log` |
-| Remote CI | GitHub Actions run `51297632920` on push `efcore/10.0` @ `774771c`; `.github/workflows/ci-cd.yml` | `verify` on `windows-latest` and `ubuntu-latest` both success: Release tests, pack + `Verify-Package.ps1 -RunConsumer`; `publish` skipped because the ref is not a tag | `ci-github-run-51297632920.log` |
+| Remote CI | GitHub Actions run `51506001764` on push `efcore/10.0` @ `bcd091d`; `.github/workflows/ci-cd.yml` | `verify` on `windows-latest` and `ubuntu-latest` both success: .NET 10/9/8 SDKs, Release tests, pack + `Verify-Package.ps1` shape validation; tag-only consumer and upload skipped because the ref is not a tag; `publish` skipped | `ci-github-run-51506001764.log` |
+| Sibling branch CI | GitHub Actions runs `51505749565` (`efcore/9.0` @ `5144a11`) and `51505859355` (`efcore/8.0` @ `e0febfc`); shared aligned workflow | `verify` on `windows-latest` and `ubuntu-latest` both success with branch-local net9/net8 package lines; tag-only consumer skipped | `ci-github-run-51505749565.log`, `ci-github-run-51505859355.log` |
 | Local CI validation (pre-remote) | YAML parse and prerelease pack/verify with expected version/revision | Prerelease pack and isolated consumer pass; superseded by the remote CI row above | `ci-pack-prerelease-022.log`, `ci-verify-prerelease-022.log` |
 | Cleanup | DBA query/drop of temporary fixtures after runs | Zero `eflive_*`/`efq_*` databases remained; zero `efq_%` schemas in `appdb*` | `cleanup-022-final.log` |
 
@@ -241,7 +257,8 @@ Confirmed limitations of the fixed server/Connector target:
 - B-mode savepoint names containing a backtick are rejected by openGauss 7.0.0;
   Connector surfaces a clear `NotSupportedException`.
 - Only single-node openGauss 7.0.0 in PG/A/B/C/D is accepted; openGauss 6.0.6, HA, other
-  modes, distributed transactions and EF8/9 are not claimed.
+  modes, distributed transactions and cross-branch binaries are not claimed. EF8/9 have
+  their own branch-local evidence and CI runs.
 
 Remaining deferred capabilities are: modes outside PG/A/B/C/D; versions/HA/distributed
 transactions; multiranges; PostGIS; precompiled/AOT/trimming; and EF multiplexing. Their

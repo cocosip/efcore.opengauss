@@ -19,11 +19,13 @@ scope and the explicit "not implemented yet" list.
 - **Local verification:** 849 offline tests passed (2 skips), official query specs
   398 passed / 9 skipped / 0 failed per mode, live provider suite PG 224 passed,
   A/B/C/D 210 passed / 2 skipped, plus package, CLI and sample checks. Remote GitHub
-  Actions run `51297632920` passed on `windows-latest` and `ubuntu-latest` for commit
-  `774771c`.
+  Actions run `51506001764` passed on `windows-latest` and `ubuntu-latest` for commit
+  `bcd091d` with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs, Release
+  tests, pack and package-shape validation; tag-only consumer skipped on push).
 - **Feature state:** 67 Verified, 1 Implemented awaiting the tag-run consumer (PKG-04),
-  1 Not started (PKG-09 release execution). EF Core 8/9 branches are reserved and not
-  started; EF Core 9 is the next increment.
+  1 Not started (PKG-09 release execution). EF Core 9 and 8 are implemented on their own
+  branches with branch-local offline/live evidence and Windows/Linux CI runs
+  `51505749565` and `51505859355`.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT (deferred at user
@@ -31,10 +33,9 @@ scope and the explicit "not implemented yet" list.
   compatibility modes outside the fixed scope remain deferred. EF10 includes JSON-backed
   jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
   scaffolder extension, EF bulk copy and automatic database/schema creation.
-- **What is left before release:** push this documentation commit and confirm branch CI,
-  confirm the package version (`10.0.0` is not yet on NuGet) and NuGet Trusted
-  Publishing/OIDC, then run the tag consumer and publish only with explicit
-  authorization. See the [release gates](efcore-opengauss-development-progress.md).
+- **What is left before release:** confirm the package version (`10.0.0` is not yet on
+  NuGet) and NuGet Trusted Publishing/OIDC, then run the tag consumer and publish only
+  with explicit authorization. See the [release gates](efcore-opengauss-development-progress.md).
 
 ## Document ownership
 

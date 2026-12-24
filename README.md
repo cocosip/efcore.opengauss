@@ -13,9 +13,10 @@ official query specifications **398 passed / 9 skipped / 0 failed per mode**, li
 suite **PG 224 passed / 0 skipped** (including optional permission/delete/create fixtures)
 and **A/B/C/D 210 passed / 2 skipped**, plus passing package, CLI and sample checks.
 
-Provider commit `774771c` passed remote Windows/Linux GitHub Actions CI (run
-`51297632920`); the documentation follow-up is local until pushed, and no tag or NuGet
-package has been published yet. This is a first-release scope claim, not "all of EF
+Provider commit `bcd091d` passed remote Windows/Linux GitHub Actions CI (run
+`51506001764`) with the `efcore.oceanbase`-aligned workflow; no tag or NuGet package has
+been published yet. EF Core 9 and 8 are implemented on their own branches with separate
+local/live evidence and Windows/Linux CI runs `51505749565` and `51505859355`. This is a first-release scope claim, not "all of EF
 Core" or "all openGauss capabilities". The
 [feature inventory](docs/efcore-opengauss-feature-inventory.md) records **67 Verified /
 1 Implemented / 1 Not started** features; PKG-04 awaits the tag-run consumer and PKG-09
@@ -36,9 +37,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 
 | EF Core major | Package version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
-| 10 | 10.0.0 (current source) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local and Windows/Linux CI passed; release pending |
-| 9 | not started | `net9.0` planned | `[9.0.0, 10.0.0)` planned | `efcore/9.0` — reserved; no package or support claim |
-| 8 | not started | `net8.0` planned | `[8.0.0, 9.0.0)` planned | `efcore/8.0` — reserved; no package or support claim |
+| 10 | 10.0.0 (current source) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local, live and Windows/Linux CI passed; release pending |
+| 9 | 9.0.0 | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
+| 8 | 8.0.0 | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
 
 `OpenGaussConnector` is pinned to exact `[0.2.2]` on `efcore/10.0`. Each EF major is a
 separate long-lived branch with its own source, tests and acceptance record; binaries are
@@ -143,7 +144,7 @@ record ownership, recommendation and reopening conditions.
 | PostGIS and other optional extensions | No provider integration or dependency is included; PostGIS is absent from the fixed server image (`42883`). |
 | Precompiled queries, Native AOT and trimming | Deferred at user request while official EF Core 10 tooling and Connector trim/AOT metadata remain unstable; compiled models are supported. |
 | EF multiplexing; distributed transaction promotion | Multiplexing is rejected in every mode; distributed transaction promotion is unsupported. |
-| openGauss 6.0.6, HA/primary-standby, other compatibility modes; EF Core 8/9 branches | Outside the fixed EF10 single-node PG/A/B/C/D acceptance scope; no claim is made. |
+| openGauss 6.0.6, HA/primary-standby, other compatibility modes | Outside the fixed EF10 single-node PG/A/B/C/D acceptance scope; no claim is made. EF Core 8/9 have separate branches and evidence. |
 
 Confirmed limitations of the fixed openGauss 7.0.0 target:
 

@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | EF Core 10 vertical slice implemented and verified on `efcore/10.0` against published `OpenGaussConnector` 0.2.2; local acceptance and remote Windows/Linux CI on `774771c` passed; tag-run consumer and release execution pending; EF8/EF9 branches not started |
+| Status | EF Core 10 vertical slice implemented and verified on `efcore/10.0` against published `OpenGaussConnector` 0.2.2; local acceptance and remote Windows/Linux CI run `51506001764` on `bcd091d` passed; tag-run consumer and release execution pending; EF8/EF9 branches implemented with their own evidence and CI |
 | Date | 2026-12-24 |
 | Design | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Progress | [efcore.opengauss Development Progress](efcore-opengauss-development-progress.md) |
@@ -33,7 +33,7 @@
 | PACKAGE | Final pack 89819 bytes (snupkg 33395); isolated offline consumer 5/5 modes and live packed consumer 5/5 modes with CRUD/transaction/migration; `OpenGaussConnector.NodaTime [0.2.2]` dependency; `artifacts/evidence/pack-023-newfeatures.log`, `package-verify-023-newfeatures.log`, `package-consumer-live-{pg,a,b,c,d}-023.log` |
 | CLI | Isolated packed `dotnet ef` 10.0.15: migrations add/script/update/rollback/scaffold and compile 5/5 modes; `artifacts/evidence/ef022-*.log` |
 | LIVE(SAMPLES) | Feature probe 12 scenarios × 5 modes (60 passed) and migration validation sample PASS in all modes; `artifacts/evidence/sample-probe-022.log`, `sample-migrations-022.log` |
-| CI | Remote GitHub Actions run `51297632920` on push `efcore/10.0` @ `774771c`: `verify` on `windows-latest` and `ubuntu-latest` both success (Release default solution, pack, `Verify-Package.ps1 -RunConsumer`); `publish` skipped because the run is not a tag; `artifacts/evidence/ci-github-run-51297632920.log` |
+| CI | Remote GitHub Actions run `51506001764` on push `efcore/10.0` @ `bcd091d` with the `efcore.oceanbase`-aligned workflow: `verify` on `windows-latest` and `ubuntu-latest` both success (.NET 10/9/8 SDKs, Release default solution, pack and `Verify-Package.ps1` shape validation); tag-only consumer and `publish` skipped because the run is not a tag; `artifacts/evidence/ci-github-run-51506001764.log` |
 | LOCAL CI | CI workflow YAML parsed and prerelease pack/verify validated locally before push; superseded by the remote CI row; `artifacts/evidence/ci-pack-prerelease-022.log`, `ci-verify-prerelease-022.log` |
 
 ## 2. First-Release and Post-Release Features
@@ -101,10 +101,10 @@
 | DES-04 | Stored-procedure/function scaffolder extension reading `pg_proc` via public Connector APIs and emitting C# routine signatures: compilable scalar `HasDbFunction` mappings for input-only functions and entity-mapping templates/comments for procedures and OUT parameters | P1 | 8, 9, 10 | Live PG/A/B/C/D catalog reads procedure names/kinds/parameter directions and types and emits expected model code; EF entity INSERT/UPDATE/DELETE mappings remain explicit because the relational scaffolding model has no routine/entity association | Verified — LIVE |
 | DIAG-01 | Diagnostics/safety: EF logging with sensitive data off by default, error chain preservation, DbUpdateException entries, concurrency events, interceptors and cancellation | P0 | 8, 9, 10 | Default/sensitive log checks, sync/async interceptor and SQLSTATE chain tests; no credential leakage | Verified — LIVE |
 | PKG-01 | Package contract: Sharp.OpenGauss.EntityFrameworkCore, net10.0 asset, bounded EF dependency and exact Connector pin, README/symbols | P0 | 8, 9, 10 | `.nupkg` shape/TFM/EF range/Connector version/README/symbols; no extra assets/project references | Verified — PACKAGE |
-| PKG-02 | Offline unit/functional suite covering options, SQL, mappings, query/write orchestration and error paths | P0 | 8, 9, 10 | Default solution Release tests pass on Windows and Linux; tests never access a real database | Verified — OFFLINE, CI (Windows/Linux GitHub Actions run 51297632920) |
-| PKG-03 | Official Relational specification tests matching the branch EF major, selected families and documented skips | P0 | 8, 9, 10 | Selected offline families pass in default CI; query-spec families count under live acceptance; skips recorded | Verified — OFFLINE, QUERY, CI (Windows/Linux GitHub Actions run 51297632920) |
-| PKG-04 | Isolated PackageConsumer: restore from local feed plus public NuGet and run minimal CRUD/transaction/migration | P0 | 8, 9, 10 | On tag workflow, isolated consumer restores packed provider and executes; no project-reference leak | Implemented — PACKAGE, CI (push-run isolated consumer passed); tag-run consumer pending PKG-09 |
-| PKG-05 | CI/CD workflow: Windows/Linux matrix, SDKs, Release build/test, pack, package-shape, version/tag/branch checks, protected publish job | P0 | 8, 9, 10 | Branch PR/push CI passes; invalid tags fail; publish wiring verified without unauthorized publish | Verified — CI (Windows/Linux branch run 51297632920 passed), LOCAL CI (YAML/version/tag rules validated); tag-run publish wiring remains under PKG-09 |
+| PKG-02 | Offline unit/functional suite covering options, SQL, mappings, query/write orchestration and error paths | P0 | 8, 9, 10 | Default solution Release tests pass on Windows and Linux; tests never access a real database | Verified — OFFLINE, CI (Windows/Linux GitHub Actions run 51506001764) |
+| PKG-03 | Official Relational specification tests matching the branch EF major, selected families and documented skips | P0 | 8, 9, 10 | Selected offline families pass in default CI; query-spec families count under live acceptance; skips recorded | Verified — OFFLINE, QUERY, CI (Windows/Linux GitHub Actions run 51506001764) |
+| PKG-04 | Isolated PackageConsumer: restore from local feed plus public NuGet and run minimal CRUD/transaction/migration | P0 | 8, 9, 10 | On tag workflow, isolated consumer restores packed provider and executes; no project-reference leak | Implemented — PACKAGE (local offline/live consumer 5/5 modes passed); tag-run consumer pending PKG-09 |
+| PKG-05 | CI/CD workflow: Windows/Linux matrix, SDKs, Release build/test, pack, package-shape, version/tag/branch checks, protected publish job | P0 | 8, 9, 10 | Branch PR/push CI passes; invalid tags fail; publish wiring verified without unauthorized publish | Verified — CI (Windows/Linux branch run 51506001764 passed), LOCAL CI (YAML/version/tag rules validated); tag-run publish wiring remains under PKG-09 |
 | PKG-06 | Live acceptance suite/environment record: openGauss 7.0.0 LTS PG/A/B/C/D profiles for types, queries, concurrency, transactions, migrations, reverse engineering and retry | P0 | 8, 9, 10 | Opt-in live matrix records environment/counts per mode, cleans authorized objects, and supplies all required live evidence | Verified — LIVE |
 | PKG-07 | ToolingConsumer: isolated `dotnet ef migrations add/script/database update` and `dbcontext scaffold` using packed provider | P1 | 8, 9, 10 | Per-branch isolated CLI produces/applies/rolls back/scaffolds compilable context; versions recorded | Verified — CLI |
 | PKG-08 | Documentation set: root/package README, architecture, feature/gap inventory, progress, repository rules, install/version/mode guidance and limitations | P0 | 8, 9, 10 | Docs list install, versions/TFMs, supported modes, unsupported/gaps, examples and current verification; links/secrets verified | Verified — DOCS |
@@ -115,8 +115,8 @@
 | Gate | Required features | EF10 state |
 | --- | --- | --- |
 | M1 EF10 vertical slice | CFG, CON, MOD-01 minimum, SQL, MAP, QRY-01 minimum, UPD-01, PKG-01/02/04 | Local and Windows/Linux CI gates passed; tag-run consumer pending PKG-04/09 |
-| M2 EF9/EF8 vertical slices | Same minimum slice on the other branches | Not started |
-| M3 All-branch core complete | All P0 features on all three branches | EF10 local core complete; EF8/9 not started |
+| M2 EF9/EF8 vertical slices | Same minimum slice on the other branches | Implemented and independently verified on `efcore/9.0` and `efcore/8.0`; each passed Windows/Linux CI |
+| M3 All-branch core complete | All P0 features on all three branches | EF10, EF9 and EF8 core implemented and independently verified; tag-run consumer/publish remain |
 | M4 Real-database acceptance | CON-02, MOD-01, MAP-01..05, QRY-01..11, UPD-01..03, TXN-01/02, SCH-01/02, MIG-01..03, MIG-06, DES-01/02, DIAG-01, PKG-06 | EF10 passed on PG/A/B/C/D |
 | M5 Release readiness | All P0 verified on branch, P1 features verified or explicitly deferred, PKG-08/09 satisfied | Pending tag-run consumer, publish and explicit authorization |
 

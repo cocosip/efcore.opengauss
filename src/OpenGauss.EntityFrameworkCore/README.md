@@ -11,8 +11,9 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 ```
 
 Target framework: `net10.0`. EF Core dependency: `[10.0.0, 11.0.0)`.
-`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 8/9 branches are not implemented
-yet; see the [root README](../../README.md) for branch status.
+`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 8 and 9 are implemented on
+their own branches with branch-local package ranges and evidence; see the
+[root README](../../README.md) for branch status.
 
 ## Configure
 
@@ -139,7 +140,8 @@ Not implemented by the provider (not a server-unsupported claim):
 - Rectangular rank-3+ arrays, multiranges (absent from the fixed openGauss 7.0.0 server), PostGIS,
   precompiled queries/Native AOT/trimming claims, EF multiplexing and distributed
   transaction promotion.
-- openGauss 6.0.6, HA/primary-standby or modes outside PG/A/B/C/D; EF Core 8/9 branches.
+- openGauss 6.0.6, HA/primary-standby or modes outside PG/A/B/C/D; binaries or evidence
+  from another EF Core major branch.
 
 Confirmed limits of the fixed openGauss 7.0.0 target: `rowversion` is unavailable;
 temporal precision is `0..6` (precision 7/12 tests are unsupported); B-mode savepoint names
@@ -179,9 +181,10 @@ The current EF10 local evidence is recorded in the
 849 passed / 2 skipped, official query specs 398 passed / 9 skipped / 0 failed per mode,
 live provider suite PG 224 passed and A/B/C/D 210 passed / 2 skipped (optional PG-only
 fixtures), plus passing package shape/consumer, isolated CLI and sample checks. Remote
-GitHub Actions CI passed on `windows-latest` and `ubuntu-latest` (run `51297632920` on
-`774771c`). Tag consumer execution and NuGet publication remain pending explicit
-authorization.
+GitHub Actions CI passed on `windows-latest` and `ubuntu-latest` with the
+`efcore.oceanbase`-aligned workflow (run `51506001764` on `bcd091d`: .NET 10/9/8 SDKs,
+Release tests, pack and package-shape validation; tag-only consumer skipped on push).
+Tag consumer execution and NuGet publication remain pending explicit authorization.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),
