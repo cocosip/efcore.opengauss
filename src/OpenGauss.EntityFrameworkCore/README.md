@@ -2,7 +2,8 @@
 
 Entity Framework Core 8 provider for openGauss 7.0.0 LTS single-node deployments across
 the **PG, A, B, C and D** compatibility modes exposed by `OpenGaussConnector`. One package
-and one branch support every mode; there are no per-mode packages or branches.
+and one branch support every mode; there are no per-mode packages or branches. **Release
+version: `8.0.0` (`net8.0`, EF Core `[8.0.0, 9.0.0)`).**
 
 ## Install
 
@@ -205,11 +206,13 @@ passed / 1 skipped and A/B/C/D 192 passed / 2 skipped; official query-spec 179 p
 10 skipped / 0 failed per mode; packed isolated consumer live in PG/A/B/C/D; `dotnet-ef`
 8.0.34 live
 update/rollback/scaffold-compile in PG/A/B/C/D; live migration sample PASS and feature
-probe 60/60. Remote Windows/Linux GitHub Actions CI run `51505859355` passed on `e0febfc`
-with the `efcore.oceanbase`-aligned workflow (.NET 10/9/8 SDKs, Release tests, pack and
-package-shape validation; tag-only consumer skipped on push). Tag-run consumer and NuGet
-publication remain pending explicit authorization. EF9/10 separate evidence does not
-replace EF8 acceptance.
+probe 60/60. The clean-clone release walkthrough on 2026-12-24 re-verified audited offline
+tests (245/0/0), pack/isolated offline consumer (5/5 modes), base live provider matrix
+(192/0/2 per mode), query-spec (179/10/0 per mode), and samples dry-run/live (probe 60/0;
+migration sample PASS all modes). Remote Windows/Linux GitHub Actions CI run `51505859355`
+passed on `e0febfc` with the `efcore.oceanbase`-aligned workflow. **The branch is
+release-ready at `8.0.0`; tag `v8.0.0`, tag-run consumer and NuGet publication remain
+pending explicit authorization.** EF9/10 separate evidence does not replace EF8 acceptance.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),

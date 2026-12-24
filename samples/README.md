@@ -1,5 +1,11 @@
 # openGauss EF Core samples
 
+Release-verified for `Sharp.OpenGauss.EntityFrameworkCore` release version **`8.0.0`**
+(`net8.0`) on 2026-12-24. On fresh openGauss 7.0.0 LTS PG/A/B/C/D databases the feature
+probe passed **60/60 dry-run and live**, and the migration validation sample passed
+**generate-only and live** (apply, insert, upgrade, rollback preserve/reapply, rollback to
+zero and cleanup) in all five modes.
+
 Run these console projects manually from the repository root with a .NET SDK that supports
 the `net8.0` target (validated with .NET SDK 10.0.403). Both projects
 live outside the default CI solution and report individual passes and failures in the terminal.

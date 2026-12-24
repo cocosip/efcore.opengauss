@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | EF Core 8 vertical slice implemented and live-verified on `efcore/8.0`/`net8.0` against openGauss 7.0.0 LTS and published `OpenGaussConnector` 0.2.2 in PG/A/B/C/D; offline, live provider/query-spec, packed consumer, CLI/scaffold, samples and Windows/Linux CI run `51505859355` pass; tag consumer/release execution pending; EF9/10 have separate branch evidence |
+| Status | Release version `8.0.0`: EF Core 8 vertical slice implemented and live-verified on `efcore/8.0`/`net8.0` against openGauss 7.0.0 LTS and published `OpenGaussConnector` 0.2.2 in PG/A/B/C/D; offline, live provider/query-spec, packed consumer, CLI/scaffold, samples, release walkthrough and Windows/Linux CI run `51505859355` pass; release-ready, tag consumer/publication pending; EF9/10 have separate branch evidence |
 | Date | 2026-12-24 |
 | Design | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Progress | [efcore.opengauss Development Progress](efcore-opengauss-development-progress.md) |
@@ -31,11 +31,12 @@
 | OFFLINE | Default solution on Windows/.NET SDK 10.0.403, `net8.0`, EF Core 8.0.0: 245 passed / 0 failed / 0 skipped (unit 219, functional 17, specification 9); `artifacts/evidence/ef8-offline-solution-final.log` |
 | LIVE | Provider live matrix on openGauss 7.0.0 build 2397a86f, Connector 0.2.2, EF 8.0.0.0, runtime 8.0.33, server 9.2.4: PG 199 passed / 0 failed / 1 skipped (create+delete fixtures pass; restricted-permission fixture skipped); A/B/C/D each 192 / 0 / 2; `artifacts/evidence/ef8-live-{pg,a,b,c,d}.log` |
 | QUERY | Official EF8 query/store-backed suite on EF Core 8.0.0 packages: 179 passed / 10 skipped / 0 failed per mode on final code (189 total; EF8 NuGet omits EF9 AdHoc bases); skips are five upstream/package ConditionalFact skips and five documented provider-boundary overrides (`artifacts/evidence/ef8-queryspec-{pg,a,b,c,d}.log`) |
-| PACKAGE | `Sharp.OpenGauss.EntityFrameworkCore.8.0.0.nupkg` 90650 bytes (snupkg 32691), `lib/net8.0`, EF Core `[8.0.0,9.0.0)`, Connector `[0.2.2]`; shape + isolated offline consumer 5/5 modes; live isolated consumer `PACKAGE_CONSUMER_OK ... live=live-crud-transaction-migration-ok` in PG/A/B/C/D; `ef8-pack-02.log`, `ef8-package-verify-02.log`, `ef8-package-consumer-live-{pg,a,b,c,d}.log` |
+| PACKAGE | Release version `8.0.0`; walkthrough build `Sharp.OpenGauss.EntityFrameworkCore.8.0.0.nupkg` 91456 bytes (snupkg 32594), `lib/net8.0`, EF Core `[8.0.0,9.0.0)`, Connector `[0.2.2]`; shape + isolated offline consumer 5/5 modes; earlier live isolated consumer `PACKAGE_CONSUMER_OK ... live=live-crud-transaction-migration-ok` in PG/A/B/C/D; `walkthrough-ef8-pack.log`, `walkthrough-ef8-package-verify.log`, `ef8-package-consumer-live-{pg,a,b,c,d}.log` |
 | CLI | Isolated `dotnet-ef` 8.0.34 with packed `Sharp.OpenGauss.EntityFrameworkCore 8.0.0`: `migrations add`, `database update`, `dbcontext scaffold` (schema `gaussdb`) then build 0 errors, and rollback to 0 in PG/A/B/C/D; offline generate-only also passes; `artifacts/evidence/ef8-cli-*.log`, `artifacts/tooling-consumer-ef8/Scaffold*` |
 | LIVE(SAMPLES) | Migration validation sample live PASS all modes (apply, insert, upgrade, rollback, reapply, rollback to zero, cleanup); feature probe live 60 passed / 0 failed (12 scenarios × 5 modes); `ef8-sample-migrations-live.log`, `ef8-sample-probe-live.log` |
 | OFFLINE(CLI/SAMPLES) | `dotnet-ef` 8.0.34 generate-only PASS PG/A/B/C/D; probe dry-run 60 passed / 0 failed; `ef8-sample-migrations-generate-only.log`, `ef8-sample-probe-dryrun.log` |
 | CI | Remote GitHub Actions run `51505859355` on push `efcore/8.0` @ `e0febfc` with the `efcore.oceanbase`-aligned workflow: `verify` on `windows-latest` and `ubuntu-latest` both success (.NET 10/9/8 SDKs, Release default solution, pack and package-shape validation); tag-only consumer and `publish` skipped because the run is not a tag; `artifacts/evidence/ci-github-run-51505859355.log` |
+| RELEASE WALKTHROUGH | Clean clone at `7aade57` with `NuGetAuditMode=all`, 2026-12-24: offline **245 passed / 0 failed / 0 skipped**; pack/isolated offline consumer 5/5 modes; base live provider matrix **192 passed / 0 failed / 2 skipped per mode**; QuerySpec **179 / 10 / 0 per mode**; samples dry-run and live **60 / 0**; migration sample PASS generate-only and live all modes; temp `efwalk_ef8_*` databases dropped; `artifacts/evidence/walkthrough-ef8-*.log` |
 
 ## 2. First-Release and Post-Release Features
 
@@ -119,7 +120,7 @@
 | M2 EF9 vertical slice | Same minimum slice on the other branch | Implemented and independently verified on `efcore/9.0`; passed Windows/Linux CI run 51505749565 |
 | M3 All-branch core complete | All P0 features on all three branches | EF10/EF9/EF8 implemented and independently verified; tag consumer/publish remain |
 | M4 Real-database acceptance | CON-02, MOD-01, MAP-01..05, QRY-01..11, UPD-01..03, TXN-01/02, SCH-01/02, MIG-01..03, MIG-06, DES-01/02, DIAG-01, PKG-06 | EF8 passed on PG/A/B/C/D on 2026-12-24 |
-| M5 Release readiness | All P0 verified on branch, P1 features verified or explicitly deferred, PKG-08/09 satisfied | Pending EF8 tag-run consumer, publish and explicit authorization |
+| M5 Release readiness | All P0 verified on branch, P1 features verified or explicitly deferred, PKG-08/09 satisfied | Release-ready at `8.0.0`; pending authorized tag-run consumer, publish and explicit authorization |
 
 ## 4. Explicitly Deferred Capabilities (Not Counted as Features)
 
