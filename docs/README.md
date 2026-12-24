@@ -1,15 +1,60 @@
 # efcore.opengauss Documentation
 
-Start with the [design document](efcore-opengauss-design.md) for architecture, version-branch policy, scope and engineering conventions.
+Start with the [root README](../README.md) for installation, quick start, the supported
+scope and the explicit "not implemented yet" list.
 
-| Document | Responsibility |
+| Topic | Document |
 | --- | --- |
-| [Repository Guidelines](repository-guidelines.md) | Source layout, provider/Connector boundary, SQL/type rules, testing and documentation conventions |
-| [Design Document](efcore-opengauss-design.md) | Architecture, branch/version rules, contracts, testing and release strategy |
-| [Feature Inventory](efcore-opengauss-feature-inventory.md) | Stable feature IDs, priorities, acceptance criteria and feature state |
-| [Development Progress](efcore-opengauss-development-progress.md) | Milestones, work breakdown, per-branch checklists, evidence and blockers |
-| [OpenGaussConnector ADO.NET Issues](opengauss-connector-issues.md) | Corrected connector findings, live conclusions and working-tree fixes from the connector review |
+| Package usage, options, provider behavior and mode differences | [Package guide](../src/OpenGauss.EntityFrameworkCore/README.md) |
+| Architecture, contracts, type mappings, testing and branch policy | [Design baseline](efcore-opengauss-design.md) |
+| Feature IDs, priorities, statuses, evidence profiles and deferred capability decisions | [Feature inventory](efcore-opengauss-feature-inventory.md) |
+| Current local results, remaining work and release gates | [Development progress](efcore-opengauss-development-progress.md) |
+| Source layout, provider/Connector boundary, testing and documentation rules | [Repository guidelines](repository-guidelines.md) |
+| Runnable feature and migration consoles | [Samples](../samples/README.md) |
 
-Repository collaboration rules for agents and contributors are in [AGENTS.md](../AGENTS.md).
+## Current EF8 status
 
-Baseline status (2026-12-21, v1.3): unified openGauss compatibility-mode scope (PG, A, B, C and D in one provider per EF Core branch). The EF Core 10 offline vertical slice on `efcore/10.0` builds, passes 111 offline tests, packs `Sharp.OpenGauss.EntityFrameworkCore` 10.0.0 and runs the isolated package consumer; live database, Linux CI, remaining P0 features and release gates are pending (`dev` is reserved for EF Core 11). Development is paused until the fixed `OpenGaussConnector` 0.2.0 is published and the provider dependency can be upgraded; the provider currently resolves published 0.1.0. Feature state and task checkboxes are updated in place and only with recorded evidence; see the maintenance rules and evidence in the progress document. Corrected Connector findings and release status are recorded in [opengauss-connector-issues.md](opengauss-connector-issues.md).
+- **Scope:** `efcore/8.0`, `net8.0` (`LangVersion` 12.0), openGauss 7.0.0 LTS single-node,
+  compatibility modes PG/A/B/C/D in one provider, `OpenGaussConnector` exact `[0.2.2]`.
+- **Local and live verification (2026-12-24, openGauss 7.0.0 LTS):** 245 offline tests
+  passed / 0 failed / 0 skipped (unit 219, functional 17, specification 9); packed
+  `Sharp.OpenGauss.EntityFrameworkCore.8.0.0` (`lib/net8.0`, EF Core `[8.0.0, 9.0.0)`)
+  passed package shape/isolated consumer offline and live (PG/A/B/C/D); live provider
+  matrix PG 199 passed/1 skipped and A/B/C/D 192 passed/2 skipped; official query-spec
+  179 passed/10 skipped/0 failed per mode; `dotnet-ef` 8.0.34 live update/rollback/scaffold
+  compile passed in all modes; live migration sample PASS and feature probe 60/60.
+- **Feature state:** **63 Verified, 4 Implemented, 1 Not applicable on EF8 (MIG-07), 1 Not
+  started (PKG-09)** — PKG-02/PKG-03 await Linux remote CI, PKG-04 awaits the tag-run
+  consumer, PKG-05 awaits remote CI; PKG-09 is release execution.
+- **Not a full-parity claim:** the supported feature list and explicit missing-capability
+  decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
+  particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT/trimming
+  (deferred while official tooling remains unstable), EF multiplexing and deployments or
+  compatibility modes outside the fixed scope remain deferred. EF8 includes JSON-backed
+  jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
+  scaffolder extension, EF bulk copy and automatic database/schema creation. EF8-specific
+  boundaries: no `EF.Constant`, no SQL translation of integer XOR in the EF8 relational
+  tree, no migration database-lock API (external serialization), no `UseSeeding`/
+  `UseAsyncSeeding` hooks, and no `PendingModelChangesWarning` rejection (`HasPendingModelChanges`
+  detection remains available). EF8's NuGet specification package omits the source-only
+  ModelBuilder test bases, so provider model/DDL/CRUD tests cover that family.
+- **What is left before release:** push `efcore/8.0` (explicit authorization) and confirm
+  the Windows/Linux remote CI and Linux-side evidence; then confirm version/Trusted
+  Publishing/OIDC and run the authorized tag/publish workflow, including the tag-run
+  consumer. EF Core 9 on `efcore/9.0` is locally/live verified with remote CI and release
+  pending; EF Core 10 on `efcore/10.0` passed local and remote CI on `774771c` with
+  tag/publish pending. See
+  [development progress](efcore-opengauss-development-progress.md).
+
+## Document ownership
+
+- **Design** owns lasting architecture, contracts, type mappings and branch policy. It does
+  not repeat per-run test results.
+- **Feature inventory** is the single source of truth for each feature's state and for the
+  explicit deferred/gap decisions.
+- **Development progress** owns current evidence, release gates and remaining work. Raw
+  logs stay under ignored `artifacts/`, never in a new status document.
+- **Repository guidelines** owns collaboration, coding and verification rules.
+
+All documents are in English, use repository-relative links and must not contain
+credentials or machine-specific paths. Update the owning document in place.

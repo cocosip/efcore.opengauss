@@ -104,6 +104,11 @@ namespace OpenGauss.EntityFrameworkCore.Migrations
                 ? operation.OldColumn.ColumnType
                     ?? GetColumnType(operation.Schema, operation.Table, operation.Name, operation.OldColumn, model)
                 : null;
+            if (columnType is null)
+            {
+                throw new InvalidOperationException(
+                    $"Could not determine the column type for '{operation.Table}.{operation.Name}'.");
+            }
 
             var alterBase = new StringBuilder()
                 .Append("ALTER TABLE ")
@@ -313,19 +318,22 @@ namespace OpenGauss.EntityFrameworkCore.Migrations
 
             if (operation.ColumnType is null)
             {
-                operation.ColumnType = GetColumnType(schema, table, name, operation, model);
+                operation.ColumnType = GetColumnType(schema, table, name, operation, model)
+                    ?? throw new InvalidOperationException(
+                        $"Could not determine the column type for '{table}.{name}'.");
             }
 
-            var serialType = operation.ColumnType.ToLowerInvariant() switch
+            var columnType = operation.ColumnType;
+            var serialType = columnType.ToLowerInvariant() switch
             {
                 "smallint" or "int2" => "smallserial",
                 "integer" or "int" or "int4" => "serial",
                 "bigint" or "int8" => "bigserial",
                 _ => throw new NotSupportedException(
-                    $"Value generation strategy 'SerialColumn' is not supported for store type '{operation.ColumnType}'.")
+                    $"Value generation strategy 'SerialColumn' is not supported for store type '{columnType}'.")
             };
 
-            var original = operation.ColumnType;
+            var original = columnType;
             operation.ColumnType = serialType;
             try
             {

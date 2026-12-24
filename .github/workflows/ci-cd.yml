@@ -1,45 +1,119 @@
-name: CI
+name: CI/CD
 
 on:
   push:
     branches:
-      - 'efcore/8.0'
-      - 'efcore/9.0'
-      - 'efcore/10.0'
+      - master
+      - 'efcore/**'
+    tags:
+      - 'v*.*.*'
   pull_request:
     branches:
-      - 'efcore/8.0'
-      - 'efcore/9.0'
-      - 'efcore/10.0'
+      - master
+      - 'efcore/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: nuget-${{ github.ref }}
+
 jobs:
-  offline-release-gate:
-    name: Offline release gate (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.ref_name != 'dev'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ github.ref_type == 'tag' && fromJSON('["windows-latest"]') || fromJSON('["ubuntu-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      OpenGaussPackagePrefix: Sharp
+      NuGetAuditMode: all
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: 10.0.x
 
-      - name: Restore and test default solution
+      - name: Resolve package version
+        id: release
+        run: |
+          $project = 'src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj'
+          $version = dotnet msbuild $project -nologo -getProperty:Version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($version -cnotmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+              throw "Release tag '$env:GITHUB_REF_NAME' must match the stable project version '$version'."
+            }
+            $major = ($version -split '\.')[0]
+            git merge-base --is-ancestor HEAD "refs/remotes/origin/efcore/$major.0"
+            if ($LASTEXITCODE -ne 0) { throw "Release commit must belong to efcore/$major.0." }
+          } else {
+            $version = "$version-ci.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Run Release tests
         run: dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release -m:1 -nr:false
 
-      - name: Pack provider
-        run: dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo
-
-      - name: Verify package shape and isolated consumer
-        shell: pwsh
-        run: ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg -RunConsumer
+      - name: Pack and verify the package
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          $project = 'src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj'
+          $version = $env:RELEASE_VERSION
+          $package = "artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.$version.nupkg"
+          dotnet pack $project -c Release --no-restore "-p:PackageVersion=$version" -o artifacts/release -m:1 -nr:false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 `
+            -PackagePath $package -ExpectedVersion $version -ExpectedSourceRevision $env:GITHUB_SHA -RunConsumer
 
       - name: Live tests are opt-in
         run: dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: nuget-package
+          path: artifacts/release/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget-package
+          path: packages
+
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: virtual
+
+      - name: Publish verified package
+        shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          $packages = @(Get-ChildItem -LiteralPath packages -Filter '*.nupkg' -File)
+          if ($packages.Count -ne 1) { throw 'Expected one verified NuGet package.' }
+          dotnet nuget push $packages[0].FullName --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY

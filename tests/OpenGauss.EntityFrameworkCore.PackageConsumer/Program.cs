@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using OpenGauss.EntityFrameworkCore;
 using OpenGaussConnector;
 
@@ -52,7 +53,54 @@ if (!script.Contains("CREATE TABLE", StringComparison.OrdinalIgnoreCase)
 var liveSummary = "offline";
 if (useLive)
 {
+    var quote = mode == OpenGaussCompatibilityMode.B ? "`" : "\"";
+    var dbConnection = context.Database.GetDbConnection();
+    await dbConnection.OpenAsync();
+    try
+    {
+        foreach (var table in new[] { "OpenGaussProviderConsumerMigrated", "__ConsumerMigrationsHistory", "Items" })
+        {
+            await using var cleanup = dbConnection.CreateCommand();
+            cleanup.CommandText = "DROP TABLE IF EXISTS " + quote + table + quote;
+            await cleanup.ExecuteNonQueryAsync();
+        }
+    }
+    finally
+    {
+        await dbConnection.CloseAsync();
+    }
+
     await context.Database.EnsureCreatedAsync();
+
+    var migrationOptions = new DbContextOptionsBuilder<ConsumerMigrationContext>()
+        .UseOpenGauss(cs, builder => builder
+            .CompatibilityMode(mode)
+            .MigrationsHistoryTable("__ConsumerMigrationsHistory"))
+        .Options;
+    await using var migrationContext = new ConsumerMigrationContext(migrationOptions);
+    var migrator = migrationContext.GetService<IMigrator>();
+    await migrator.MigrateAsync();
+    var migrated = new ConsumerMigratedItem { Name = "consumer-migrated-" + Guid.NewGuid().ToString("N") };
+    migrationContext.Items.Add(migrated);
+    await migrationContext.SaveChangesAsync();
+    if (migrated.Id <= 0)
+    {
+        throw new InvalidOperationException("Migration-created serial key was not read back.");
+    }
+
+    var historySql = "SELECT count(*) AS " + quote + "Value" + quote
+        + " FROM " + quote + "__ConsumerMigrationsHistory" + quote;
+    if (await migrationContext.Database.SqlQueryRaw<int>(historySql).SingleAsync() != 1)
+    {
+        throw new InvalidOperationException("Migration history did not record the consumer migration.");
+    }
+
+    await migrator.MigrateAsync("0");
+    if (await migrationContext.Database.SqlQueryRaw<int>(historySql).SingleAsync() != 0)
+    {
+        throw new InvalidOperationException("Migration history did not record the consumer rollback.");
+    }
+
     await using var transaction = await context.Database.BeginTransactionAsync();
     var item = new Item { Name = "consumer-" + Guid.NewGuid().ToString("N") };
     context.Items.Add(item);
@@ -71,7 +119,7 @@ if (useLive)
     }
 
     await check.RollbackAsync();
-    liveSummary = "live-crud-transaction-ok";
+    liveSummary = "live-crud-transaction-migration-ok";
 }
 
 Console.WriteLine(
@@ -86,4 +134,42 @@ public sealed class Item
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+}
+
+public sealed class ConsumerMigratedItem
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class ConsumerMigrationContext(DbContextOptions<ConsumerMigrationContext> options) : DbContext(options)
+{
+    public DbSet<ConsumerMigratedItem> Items => Set<ConsumerMigratedItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<ConsumerMigratedItem>()
+            .ToTable("OpenGaussProviderConsumerMigrated")
+            .Property(item => item.Name)
+            .HasMaxLength(160);
+}
+
+[DbContext(typeof(ConsumerMigrationContext))]
+[Migration("20261222_01_ConsumerLiveMigration")]
+public sealed class ConsumerLiveMigration : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+        => migrationBuilder.CreateTable(
+            name: "OpenGaussProviderConsumerMigrated",
+            columns: table => new
+            {
+                Id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("OpenGauss:ValueGenerationStrategy", "SerialColumn"),
+                Name = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false)
+            },
+            constraints: table => table.PrimaryKey(
+                name: "PK_OpenGaussProviderConsumerMigrated",
+                columns: key => key.Id));
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+        => migrationBuilder.DropTable(name: "OpenGaussProviderConsumerMigrated");
 }

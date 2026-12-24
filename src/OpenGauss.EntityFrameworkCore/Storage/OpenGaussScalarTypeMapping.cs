@@ -4,7 +4,9 @@ using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.Json;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using OpenGaussConnector;
+#pragma warning disable CS1591 // EF Core 8 compiled models require public mapping types with a Default property.
 
 namespace OpenGauss.EntityFrameworkCore.Storage
 {
@@ -29,9 +31,16 @@ namespace OpenGauss.EntityFrameworkCore.Storage
         Interval
     }
 
-    internal sealed class OpenGaussScalarTypeMapping : RelationalTypeMapping
+    public sealed class OpenGaussScalarTypeMapping : RelationalTypeMapping
     {
         private readonly OpenGaussScalarKind _kind;
+
+        public static OpenGaussScalarTypeMapping Default { get; } = Create(
+            OpenGaussScalarKind.String,
+            typeof(string),
+            JsonStringReaderWriter.Instance,
+            "text",
+            System.Data.DbType.String);
 
         private OpenGaussScalarTypeMapping(
             OpenGaussScalarKind kind,
@@ -49,11 +58,15 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             int? precision = null,
             int? scale = null,
             bool fixedLength = false,
-            StoreTypePostfix postfix = StoreTypePostfix.None)
+            StoreTypePostfix postfix = StoreTypePostfix.None,
+            ValueConverter? converter = null)
             => new(
                 kind,
                 new RelationalTypeMappingParameters(
-                    new CoreTypeMappingParameters(clrType, jsonValueReaderWriter: readerWriter),
+                    new CoreTypeMappingParameters(
+                        clrType,
+                        converter: converter,
+                        jsonValueReaderWriter: readerWriter),
                     storeType,
                     postfix,
                     dbType,
@@ -64,7 +77,61 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                     scale: scale));
 
         protected override RelationalTypeMapping Clone(RelationalTypeMappingParameters parameters)
-            => new OpenGaussScalarTypeMapping(_kind, parameters);
+            => new OpenGaussScalarTypeMapping(InferKind(parameters.CoreParameters.ClrType, parameters.StoreType), parameters);
+
+        private static OpenGaussScalarKind InferKind(Type clrType, string storeType)
+        {
+            var normalized = storeType.ToLowerInvariant();
+            if (normalized.StartsWith("timestamp", StringComparison.Ordinal))
+            {
+                if (!normalized.Contains("with time zone", StringComparison.Ordinal))
+                {
+                    return OpenGaussScalarKind.Timestamp;
+                }
+
+                return clrType == typeof(DateTimeOffset)
+                    ? OpenGaussScalarKind.TimestampTzOffset
+                    : OpenGaussScalarKind.TimestampTzDate;
+            }
+
+            if (normalized.StartsWith("time", StringComparison.Ordinal))
+            {
+                return clrType == typeof(TimeSpan)
+                    ? OpenGaussScalarKind.TimeSpanTime
+                    : OpenGaussScalarKind.Time;
+            }
+
+            if (normalized.StartsWith("interval", StringComparison.Ordinal))
+            {
+                return OpenGaussScalarKind.Interval;
+            }
+
+            return normalized.Split('(')[0].Trim() switch
+            {
+                "boolean" or "bool" => OpenGaussScalarKind.Boolean,
+                "smallint" or "int2" => OpenGaussScalarKind.SmallInt,
+                "integer" or "int" or "int4" => OpenGaussScalarKind.Integer,
+                "bigint" or "int8" => OpenGaussScalarKind.BigInt,
+                "numeric" or "decimal" or "money" => OpenGaussScalarKind.Decimal,
+                "real" or "float4" => OpenGaussScalarKind.Real,
+                "double precision" or "float8" => OpenGaussScalarKind.Double,
+                "bytea" => OpenGaussScalarKind.ByteArray,
+                "uuid" => OpenGaussScalarKind.Guid,
+                "date" => OpenGaussScalarKind.Date,
+                _ when clrType == typeof(bool) => OpenGaussScalarKind.Boolean,
+                _ when clrType == typeof(short) => OpenGaussScalarKind.SmallInt,
+                _ when clrType == typeof(int) => OpenGaussScalarKind.Integer,
+                _ when clrType == typeof(long) => OpenGaussScalarKind.BigInt,
+                _ when clrType == typeof(decimal) => OpenGaussScalarKind.Decimal,
+                _ when clrType == typeof(float) => OpenGaussScalarKind.Real,
+                _ when clrType == typeof(double) => OpenGaussScalarKind.Double,
+                _ when clrType == typeof(Guid) => OpenGaussScalarKind.Guid,
+                _ when clrType == typeof(byte[]) => OpenGaussScalarKind.ByteArray,
+                _ when clrType == typeof(DateOnly) => OpenGaussScalarKind.Date,
+                _ when clrType == typeof(TimeOnly) => OpenGaussScalarKind.Time,
+                _ => OpenGaussScalarKind.String
+            };
+        }
 
         protected override string ProcessStoreType(
             RelationalTypeMappingParameters parameters,
@@ -102,6 +169,15 @@ namespace OpenGauss.EntityFrameworkCore.Storage
             }
 
             base.ConfigureParameter(parameter);
+
+            if (_kind is OpenGaussScalarKind.TimestampTzDate or OpenGaussScalarKind.TimestampTzOffset
+                && openGaussParameter.Value is DateTimeOffset { Offset: var offset } dateTimeOffset
+                && offset != TimeSpan.Zero)
+            {
+                // The Connector only sends UTC-offset DateTimeOffset parameters for
+                // timestamp with time zone. Normalize to the same instant in UTC.
+                openGaussParameter.Value = dateTimeOffset.ToUniversalTime();
+            }
 
             openGaussParameter.DataTypeName = StoreType;
 
@@ -144,11 +220,6 @@ namespace OpenGauss.EntityFrameworkCore.Storage
                     throw new InvalidCastException(
                         $"Cannot write DateTime with Kind={dateTime.Kind} to 'timestamp with time zone'; only UTC DateTime values are supported.");
 
-                case OpenGaussScalarKind.TimestampTzDate or OpenGaussScalarKind.TimestampTzOffset
-                    when value is DateTimeOffset dateTimeOffset
-                    && dateTimeOffset.Offset != TimeSpan.Zero:
-                    throw new InvalidCastException(
-                        $"Cannot write DateTimeOffset with Offset={dateTimeOffset.Offset} to 'timestamp with time zone'; only offset zero (UTC) is supported.");
             }
         }
 
@@ -241,15 +312,7 @@ namespace OpenGauss.EntityFrameworkCore.Storage
         }
 
         private static string FormatTimestampTz(DateTimeOffset value)
-        {
-            if (value.Offset != TimeSpan.Zero)
-            {
-                throw new ArgumentException(
-                    $"A 'timestamp with time zone' literal cannot be generated for DateTimeOffset with offset {value.Offset}; only offset zero is supported.");
-            }
-
-            return $"TIMESTAMPTZ '{value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)}+00:00'";
-        }
+            => $"TIMESTAMPTZ '{value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)}+00:00'";
 
         private static string FormatTime(TimeOnly value)
             => $"TIME '{value.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)}'";

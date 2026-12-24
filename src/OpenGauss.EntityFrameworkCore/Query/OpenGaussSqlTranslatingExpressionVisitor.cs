@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Linq;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
@@ -148,7 +149,7 @@ namespace OpenGauss.EntityFrameworkCore.Query
                 {
                     if (kind is PatternMatchKind.StartsWith or PatternMatchKind.EndsWith)
                     {
-                        var substring = _sqlExpressionFactory.Function(
+                        SqlExpression substring = _sqlExpressionFactory.Function(
                             kind == PatternMatchKind.StartsWith ? "left" : "right",
                             [
                                 translatedInstance,
@@ -198,7 +199,7 @@ namespace OpenGauss.EntityFrameworkCore.Query
             QueryContext queryContext,
             string baseParameterName,
             PatternMatchKind kind)
-            => queryContext.Parameters[baseParameterName] switch
+            => queryContext.ParameterValues[baseParameterName] switch
             {
                 null => null,
                 "" => "%",

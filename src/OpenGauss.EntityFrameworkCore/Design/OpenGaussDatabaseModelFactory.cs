@@ -15,7 +15,10 @@ namespace OpenGauss.EntityFrameworkCore.Design
     internal sealed class OpenGaussDatabaseModelFactory : DatabaseModelFactory
     {
         private const string UserSchemaFilter = """
-            n.nspname NOT IN ('pg_catalog', 'information_schema')
+            n.nspname NOT IN ('pg_catalog', 'information_schema', 'coverage', 'db4ai',
+                'snapshot', 'blockchain', 'sqladvisor', 'pkg_service', 'sys',
+                'performance_schema', 'mysql')
+            AND n.nspname NOT LIKE 'dbe_%'
             AND n.nspname NOT LIKE 'pg_toast%'
             AND n.nspname NOT LIKE 'pg_temp_%'
             AND n.nspname NOT LIKE 'pg_toast_temp_%'
@@ -82,7 +85,7 @@ namespace OpenGauss.EntityFrameworkCore.Design
             }
         }
 
-        private DatabaseModel ReadModel(DbConnection connection, DatabaseModelFactoryOptions options)
+        internal DatabaseModel ReadModel(DbConnection connection, DatabaseModelFactoryOptions options)
         {
             var database = new DatabaseModel
             {
@@ -107,6 +110,8 @@ namespace OpenGauss.EntityFrameworkCore.Design
                 FROM pg_catalog.pg_class AS c
                 JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
                 WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+                  AND NOT (n.nspname = 'public'
+                      AND c.relname IN ('index_statistic', 'pg_type_nonstrict_basic_value'))
                   AND {UserSchemaFilter}
                 ORDER BY n.nspname, c.relname
                 """;
@@ -148,16 +153,23 @@ namespace OpenGauss.EntityFrameworkCore.Design
                        pg_catalog.format_type(a.atttypid, a.atttypmod) AS store_type,
                        a.attnotnull AS not_null,
                        pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS default_expr,
-                       pg_catalog.col_description(c.oid, a.attnum) AS comment
+                       pg_catalog.col_description(c.oid, a.attnum) AS comment,
+                       CASE WHEN ic.is_identity = 'YES' THEN true ELSE false END AS is_identity
                 FROM pg_catalog.pg_attribute AS a
                 JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
                 JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
                 LEFT JOIN pg_catalog.pg_attrdef AS d
                        ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+                LEFT JOIN information_schema.columns AS ic
+                       ON ic.table_schema = n.nspname
+                       AND ic.table_name = c.relname
+                       AND ic.column_name = a.attname
                 WHERE a.attnum > 0
                   AND NOT a.attisdropped
-                  AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
-                  AND {UserSchemaFilter}
+                AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+                AND NOT (n.nspname = 'public'
+                    AND c.relname IN ('index_statistic', 'pg_type_nonstrict_basic_value'))
+                AND {UserSchemaFilter}
                 ORDER BY n.nspname, c.relname, a.attnum
                 """;
 
@@ -189,7 +201,11 @@ namespace OpenGauss.EntityFrameworkCore.Design
                 };
 
                 var defaultExpr = RowString(row, "default_expr");
-                if (defaultExpr is not null)
+                if (RowValue(row, "is_identity") is true)
+                {
+                    column.ValueGenerated = ValueGenerated.OnAdd;
+                }
+                else if (defaultExpr is not null)
                 {
                     if (IsSerialDefault(defaultExpr, storeType))
                     {
@@ -440,18 +456,28 @@ namespace OpenGauss.EntityFrameworkCore.Design
             DatabaseModel database,
             IReadOnlyCollection<string> schemaFilter)
         {
-            const string sequenceSql = """
-                SELECT sequence_schema,
-                       sequence_name,
-                       data_type,
-                       start_value,
-                       increment,
-                       minimum_value,
-                       maximum_value,
-                       cycle_option
-                FROM information_schema.sequences
-                WHERE sequence_schema NOT IN ('pg_catalog', 'information_schema')
-                ORDER BY sequence_schema, sequence_name
+            var sequenceSql = $"""
+                SELECT n.nspname AS sequence_schema,
+                       c.relname AS sequence_name,
+                       'bigint' AS data_type,
+                       ((pg_catalog.pg_sequence_parameters(c.oid)).start_value)::text AS start_value,
+                       ((pg_catalog.pg_sequence_parameters(c.oid)).increment)::text AS increment,
+                       ((pg_catalog.pg_sequence_parameters(c.oid)).minimum_value)::text AS minimum_value,
+                       ((pg_catalog.pg_sequence_parameters(c.oid)).maximum_value)::text AS maximum_value,
+                       CASE WHEN (pg_catalog.pg_sequence_parameters(c.oid)).cycle_option
+                           THEN 'YES' ELSE 'NO' END AS cycle_option
+                FROM pg_catalog.pg_class AS c
+                JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                WHERE c.relkind IN ('L', 'S', 'z', 'Z')
+                  AND {UserSchemaFilter}
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM pg_catalog.pg_depend AS d
+                      WHERE d.classid = ('pg_catalog.pg_class'::regclass)::oid
+                        AND d.objid = c.oid
+                        AND d.deptype = 'i'
+                  )
+                ORDER BY n.nspname, c.relname
                 """;
 
             foreach (var row in Query(connection, sequenceSql))

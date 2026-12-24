@@ -126,6 +126,24 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal(2, attempts);
 
             attempts = 0;
+            var adminTermination = strategy.Execute(() =>
+            {
+                attempts++;
+                if (attempts == 1)
+                {
+                    throw new PostgresException(
+                        "terminating connection due to administrator command",
+                        "FATAL",
+                        "FATAL",
+                        "57P01");
+                }
+
+                return 11;
+            });
+            Assert.Equal(11, adminTermination);
+            Assert.Equal(2, attempts);
+
+            attempts = 0;
             Assert.Throws<PostgresException>(() => strategy.Execute(() =>
             {
                 attempts++;
@@ -198,7 +216,7 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
         }
 
         [Fact]
-        public async Task Default_strategy_does_not_retry_and_database_create_is_not_supported()
+        public async Task Default_strategy_does_not_retry_and_database_create_attempts_connection()
         {
             var options = new DbContextOptionsBuilder()
                 .UseOpenGauss(TestContext.ConnectionString(OpenGaussCompatibilityMode.PG))
@@ -215,8 +233,8 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Equal(1, attempts);
 
             var creator = context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalDatabaseCreator>();
-            Assert.Throws<NotSupportedException>(() => creator.Create());
-            await Assert.ThrowsAsync<NotSupportedException>(() => creator.CreateAsync());
+            Assert.ThrowsAny<OpenGaussException>(() => creator.Create());
+            await Assert.ThrowsAnyAsync<OpenGaussException>(() => creator.CreateAsync());
         }
 
         private sealed class BadConnectionContext : DbContext

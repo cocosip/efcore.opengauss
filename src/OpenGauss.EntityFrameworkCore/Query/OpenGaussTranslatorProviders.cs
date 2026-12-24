@@ -1,11 +1,14 @@
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Storage;
+using OpenGaussConnector;
 
 namespace OpenGauss.EntityFrameworkCore.Query
 {
     internal sealed class OpenGaussMethodCallTranslatorProvider : RelationalMethodCallTranslatorProvider
     {
-        public OpenGaussMethodCallTranslatorProvider(RelationalMethodCallTranslatorProviderDependencies dependencies)
+        public OpenGaussMethodCallTranslatorProvider(
+            RelationalMethodCallTranslatorProviderDependencies dependencies,
+            OpenGaussCompatibilityMode compatibilityMode)
             : base(dependencies)
         {
             var sqlExpressionFactory = dependencies.SqlExpressionFactory;
@@ -13,7 +16,7 @@ namespace OpenGauss.EntityFrameworkCore.Query
 
             AddTranslators(
             [
-                new OpenGaussLikeTranslator(sqlExpressionFactory),
+                new OpenGaussLikeTranslator(sqlExpressionFactory, compatibilityMode),
                 new OpenGaussStringMethodTranslator(typeMappingSource, sqlExpressionFactory),
                 new OpenGaussDateTimeMethodTranslator(typeMappingSource, sqlExpressionFactory),
                 new OpenGaussMathTranslator(typeMappingSource, sqlExpressionFactory)

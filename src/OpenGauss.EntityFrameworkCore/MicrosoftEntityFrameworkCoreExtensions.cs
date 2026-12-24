@@ -20,6 +20,7 @@ namespace Microsoft.EntityFrameworkCore
             ValidateConnectionString(connectionString);
 
             var extension = GetOrCreateExtension(optionsBuilder)
+                .WithDataSource(null)
                 .WithCompatibilityMode(OpenGaussCompatibilityModeHelpers.DeriveFromConnectionString(connectionString));
             extension = (OpenGaussOptionsExtension)extension.WithConnectionString(connectionString);
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
@@ -53,6 +54,7 @@ namespace Microsoft.EntityFrameworkCore
 
             var openGaussConnection = (OpenGaussConnection)connection;
             var extension = GetOrCreateExtension(optionsBuilder)
+                .WithDataSource(null)
                 .WithCompatibilityMode(OpenGaussCompatibilityModeHelpers.DeriveFromConnection(openGaussConnection));
             extension = (OpenGaussOptionsExtension)extension.WithConnection(connection);
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
@@ -68,6 +70,35 @@ namespace Microsoft.EntityFrameworkCore
             where TContext : DbContext
             => (DbContextOptionsBuilder<TContext>)(object)((DbContextOptionsBuilder)optionsBuilder)
                 .UseOpenGauss(connection, openGaussOptionsAction);
+
+        /// <summary>Configures openGauss using an <see cref="OpenGaussDataSource" />.</summary>
+        public static DbContextOptionsBuilder UseOpenGauss(
+            this DbContextOptionsBuilder optionsBuilder,
+            OpenGaussDataSource dataSource,
+            Action<OpenGaussDbContextOptionsBuilder>? openGaussOptionsAction = null)
+        {
+            ArgumentNullException.ThrowIfNull(optionsBuilder);
+            ArgumentNullException.ThrowIfNull(dataSource);
+
+            var mode = OpenGaussCompatibilityModeHelpers.DeriveFromConnectionString(dataSource.ConnectionString);
+            var extension = (OpenGaussOptionsExtension)GetOrCreateExtension(optionsBuilder)
+                .WithDataSource(dataSource)
+                .WithCompatibilityMode(mode)
+                .WithConnection(null)
+                .WithConnectionString(null);
+            ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
+            openGaussOptionsAction?.Invoke(new OpenGaussDbContextOptionsBuilder(optionsBuilder));
+            return optionsBuilder;
+        }
+
+        /// <summary>Configures openGauss using an <see cref="OpenGaussDataSource" /> on a typed options builder.</summary>
+        public static DbContextOptionsBuilder<TContext> UseOpenGauss<TContext>(
+            this DbContextOptionsBuilder<TContext> optionsBuilder,
+            OpenGaussDataSource dataSource,
+            Action<OpenGaussDbContextOptionsBuilder>? openGaussOptionsAction = null)
+            where TContext : DbContext
+            => (DbContextOptionsBuilder<TContext>)(object)((DbContextOptionsBuilder)optionsBuilder)
+                .UseOpenGauss(dataSource, openGaussOptionsAction);
 
         private static OpenGaussOptionsExtension GetOrCreateExtension(DbContextOptionsBuilder optionsBuilder)
             => optionsBuilder.Options.FindExtension<OpenGaussOptionsExtension>() is { } extension

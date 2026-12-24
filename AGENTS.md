@@ -7,14 +7,14 @@ Follow the [repository guidelines](docs/repository-guidelines.md).
 
 ## Current scope and branch policy
 
-- The current implementation increment is EF Core 10 on `net10.0` (`LangVersion` latest).
-  EF Core 8 and 9 are separate long-lived branches (`efcore/8.0`, `efcore/9.0`); do not add
-  multi-targeting or `#if` compatibility shims for them in this branch.
-- EF Core 10 develops and stabilizes directly on the long-lived `efcore/10.0` branch.
-  EF Core 8 and 9 use their own `efcore/8.0` and `efcore/9.0` branches. `master` stays the
-  documentation/shared-policy baseline and `dev` is reserved for the next EF major
+- The current implementation increment is EF Core 8 on `net8.0` (`LangVersion` 12.0).
+  EF Core 9 and 10 are separate long-lived branches (`efcore/9.0`, `efcore/10.0`); do not
+  add multi-targeting or `#if` compatibility shims for them in this branch.
+- EF Core 8 develops and stabilizes directly on the long-lived `efcore/8.0` branch.
+  EF Core 9 and 10 use their own `efcore/9.0` and `efcore/10.0` branches. `master` stays
+  the documentation/shared-policy baseline and `dev` is reserved for the next EF major
   (EF Core 11), matching the reference repository layout in `efcore.oceanbase`. Do not
-  merge EF Core 10 provider work into `dev` or `master`, and never merge another
+  merge EF Core 8 provider work into `dev` or `master`, and never merge another
   version's provider source into this branch.
 - Do not push, create tags or publish packages without explicit user authorization.
 

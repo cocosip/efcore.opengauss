@@ -10,6 +10,7 @@ namespace OpenGauss.EntityFrameworkCore.Metadata.Conventions
     internal sealed class OpenGaussValueGenerationStrategyConvention : IModelFinalizingConvention
     {
         public const string SerialStrategy = "SerialColumn";
+        public const string HiLoStrategy = "SequenceHiLo";
 
         public void ProcessModelFinalizing(
             IConventionModelBuilder modelBuilder,
@@ -30,6 +31,11 @@ namespace OpenGauss.EntityFrameworkCore.Metadata.Conventions
 
         private static string? GetStrategy(IConventionProperty property)
         {
+            if (property.FindAnnotation(OpenGaussAnnotationNames.HiLoSequenceName)?.Value is string)
+            {
+                return HiLoStrategy;
+            }
+
             if (property.ValueGenerated != ValueGenerated.OnAdd
                 || !property.IsKey()
                 || property.IsForeignKey()

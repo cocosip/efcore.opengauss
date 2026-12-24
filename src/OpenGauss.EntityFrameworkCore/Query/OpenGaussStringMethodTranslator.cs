@@ -218,7 +218,7 @@ namespace OpenGauss.EntityFrameworkCore.Query
 
             if (method == Substring || method == SubstringWithLength)
             {
-                var oneBasedStart = arguments[0] is SqlConstantExpression constantStart
+                SqlExpression oneBasedStart = arguments[0] is SqlConstantExpression constantStart
                     ? _sqlExpressionFactory.Constant(Convert.ToInt32(constantStart.Value) + 1, constantStart.TypeMapping)
                     : _sqlExpressionFactory.Add(arguments[0], _sqlExpressionFactory.Constant(1));
 
