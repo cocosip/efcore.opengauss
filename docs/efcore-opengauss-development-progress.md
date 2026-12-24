@@ -7,22 +7,24 @@ the [design baseline](efcore-opengauss-design.md).
 
 | Item | Value |
 | --- | --- |
-| Branch / target | `efcore/9.0` / `net9.0` (`LangVersion` 13.0), provider version `9.0.0` (current source) |
+| Branch / target / release version | `efcore/9.0` / `net9.0` (`LangVersion` 13.0), release version **`9.0.0`** |
 | Dependencies | EF Core `[9.0.0, 10.0.0)` (restores 9.0.0), `OpenGaussConnector` exact `[0.2.2]`, .NET SDK 10.0.403 |
-| Acceptance environment | openGauss 7.0.0 LTS single-node (`172.16.2.101`, build `2397a86f`), PG/A/B/C/D databases, TLS required, Windows NT 10.0.26300.0 |
+| Acceptance environment | openGauss 7.0.0 LTS single-node (`7.0.0`, build `2397a86f`), PG/A/B/C/D databases, TLS required, Windows NT 10.0.26300.0 |
 | Last updated | 2026-12-24 |
 
 ## 1. Current Status
 
 - **EF Core 9 port is implemented and verified against a real openGauss 7.0.0 LTS
   instance.** The branch was created from `master` and ports the EF Core 10 provider design
-  to `net9.0` and EF Core 9 APIs.
+  to `net9.0` and EF Core 9 APIs. The branch is **release-ready at version `9.0.0`**; the
+  authorized `v9.0.0` tag and NuGet publication remain pending.
 - **Offline:** default solution builds with 0 warnings / 0 errors and passes
   **849 passed / 0 failed / 2 skipped** (unit 219, functional 17, specification 613 passed /
   2 skipped). Packed `Sharp.OpenGauss.EntityFrameworkCore.9.0.0` (`lib/net9.0`, EF Core
   `[9.0.0, 10.0.0)`, exact `OpenGaussConnector [0.2.2]`) passes shape/isolated offline
-  consumer checks in PG/A/B/C/D; `dotnet-ef` 9.0.0 generate-only and sample dry-run pass.
-  Commit `5144a11` passed remote Windows/Linux GitHub Actions CI (run `51505749565`)
+  consumer checks in PG/A/B/C/D (walkthrough build nupkg 90958 bytes / snupkg 32617 bytes);
+  `dotnet-ef` 9.0.0 generate-only and sample dry-run pass. Commit `bc7d84d` passed remote
+  Windows/Linux GitHub Actions CI (run `51509258741`)
   with the `efcore.oceanbase`-aligned workflow; tag consumer and publication have not run.
 - **Live (real openGauss 7.0.0 LTS, PG/A/B/C/D):**
   - Provider live matrix: **PG 217 passed / 0 failed / 1 skipped** (create and delete
@@ -42,16 +44,25 @@ the [design baseline](efcore-opengauss-design.md).
   - Samples live: migration validation sample PASS in all five modes (apply, upgrade,
     rollback, reapply, rollback to zero, cleanup); feature probe **60 passed / 0 failed**
     (12 scenarios × 5 modes).
+- **Release walkthrough (2026-12-24, clean clones, `NuGetAuditMode=all`):** offline
+  **849 passed / 0 failed / 2 skipped**; pack + isolated offline consumer 5/5 modes;
+  official query-spec **363 passed / 8 skipped / 0 failed per mode**; base live provider
+  matrix **210 passed / 0 failed / 2 skipped per mode** (optional permission/delete
+  fixtures not supplied in this walkthrough; the earlier full-fixture run above recorded
+  PG 217/0/1 and A/B/C/D 210/0/2); sample probe **60 passed / 0 failed** in dry-run and
+  live modes; migration sample **PASS** in generate-only and live modes (apply, upgrade,
+  rollback preserve/reapply, rollback to zero, cleanup). All `efwalk_ef9_*` temporary
+  databases were dropped.
 - **Feature state (EF9 branch):** 67 of 69 rows are `Verified`; PKG-04 (tag-run consumer
   pending) is `Implemented`; PKG-09 release execution is `Not started`. See the
   [inventory summary](efcore-opengauss-feature-inventory.md#1-status-summary).
-- **Remaining EF9 gates:** confirm version `9.0.0` and NuGet Trusted Publishing/OIDC, then
-  push tag `v9.0.0` and publish only with explicit authorization; confirm the tag-run
-  consumer and published artifact.
+- **Remaining EF9 gates:** the branch is release-ready at `9.0.0`; confirm NuGet Trusted
+  Publishing/OIDC, then push tag `v9.0.0` and publish only with explicit authorization;
+  confirm the tag-run consumer and published artifact.
 - **Other branches:** EF Core 10 on `efcore/10.0` passed local/live gates and Windows/Linux
-  CI run `51506001764` on `bcd091d`; EF Core 8 on `efcore/8.0` is implemented and passed
-  branch-local local/live gates plus Windows/Linux CI run `51505859355` on `e0febfc`.
-  Both tag/publish executions remain pending; branch evidence is not shared.
+  CI (release version `10.0.0`); EF Core 8 on `efcore/8.0` is implemented and passed
+  branch-local local/live gates plus Windows/Linux CI (release version `8.0.0`). Both
+  tag/publish executions remain pending; branch evidence is not shared.
 - **This is a first-release scope claim, not full EF Core/openGauss parity.** Deferred
   capabilities are in the
   [inventory](efcore-opengauss-feature-inventory.md#4-explicitly-deferred-capabilities-not-counted-as-features).
@@ -60,24 +71,25 @@ the [design baseline](efcore-opengauss-design.md).
 
 | Milestone | State | Summary |
 | --- | --- | --- |
-| M1 EF9 vertical slice | Complete locally, live and in remote CI | Offline suite, live matrix, query specs, package/consumer, CLI/scaffold and samples pass; Windows/Linux CI run `51505749565` passed; tag pending |
-| M2 EF8 vertical slice | Implemented and CI verified on `efcore/8.0` | Branch-local offline/live acceptance and Windows/Linux CI run `51505859355` passed |
+| M1 EF9 vertical slice | Complete locally, live and in remote CI | Offline suite, live matrix, query specs, package/consumer, CLI/scaffold, samples and release walkthrough pass; Windows/Linux CI run `51509258741` passed; tag pending |
+| M2 EF8 vertical slice | Implemented and CI verified on `efcore/8.0` | Branch-local offline/live acceptance and Windows/Linux CI passed; release version `8.0.0` |
 | M3 All-branch core complete | EF10/EF9/EF8 implemented independently | Core verified on all three branches; tag consumer and publish execution remain |
 | M4 Real-database acceptance | EF9 passed | openGauss 7.0.0 LTS PG/A/B/C/D provider 217/210, query-spec 363/8/0, consumer, CLI and samples pass |
-| M5 Release readiness | Pending | Tag-run consumer, publish and explicit authorization remain |
+| M5 Release readiness | Ready for release at `9.0.0`; tag/publish pending | Code, offline, live, samples and pack gates passed; authorized tag-run consumer and publication remain |
 
 ## 2. Release Gates and Remaining Work (EF9)
 
 | Gate / task | State | What remains and done condition |
 | --- | --- | --- |
-| EF9 remote CI | Passed | GitHub Actions run `51505749565` on push to `efcore/9.0` @ `5144a11`: `verify` jobs on `windows-latest` and `ubuntu-latest` both succeeded (.NET 10/9/8 SDKs, Release tests, pack and `Verify-Package.ps1` shape validation); tag-only consumer and `publish` skipped because the run was not a tag. |
-| PKG-03 / PKG-02 Linux evidence | Passed | Linux and Windows CI run `51505749565` reran the Release default solution and package checks. Live and query-spec acceptance remains local Windows evidence as recorded below. |
+| EF9 remote CI | Passed | GitHub Actions run `51509258741` on push to `efcore/9.0` @ `bc7d84d`: `verify` jobs on `windows-latest` and `ubuntu-latest` both succeeded (.NET 10/9/8 SDKs, Release tests, pack and `Verify-Package.ps1` shape validation); tag-only consumer and `publish` skipped because the run was not a tag. |
+| PKG-03 / PKG-02 Linux evidence | Passed | Linux and Windows CI run `51509258741` reran the Release default solution and package checks. Live and query-spec acceptance remains local Windows evidence as recorded below. |
 | EF9 live acceptance | **Passed (Windows)** | Provider live matrix, query-spec, live package consumer, CLI generate/update/rollback/scaffold and live samples recorded below |
 | Tag-run consumer / PKG-04 | Local/live pass; tag run pending | Tag CI must run the isolated consumer against the exact tagged artifact |
-| PKG-05 workflow | Verified | Run `51505749565` passed Windows/Linux jobs on `5144a11`; workflow mirrors `efcore.oceanbase` and remains branch-aware for `efcore/9.0` |
+| EF9 release walkthrough (2026-12-24) | **Passed** | Clean-clone offline 849/0/2, pack/consumer 5/5, QuerySpec 363/8/0 per mode, base live provider 210/0/2 per mode, sample probe 60/0 dry-run+live, migration sample PASS all modes; evidence `walkthrough-ef9-*.log` |
+| PKG-05 workflow | Verified | Run `51509258741` passed Windows/Linux jobs on `bc7d84d`; workflow mirrors `efcore.oceanbase` and remains branch-aware for `efcore/9.0` |
 | REL/PKG-09 release execution | Not started | Confirm `9.0.0` is unpublished; configure NuGet Trusted Publishing/OIDC; tag `v9.0.0` and publish only after explicit authorization |
-| EF8 branch | Implemented and CI passed | Separate branch/source/tests with Windows/Linux CI run `51505859355` on `e0febfc`; `v8.0.0` tag/publish still needs explicit authorization |
-| EF10 release execution | Pending on `efcore/10.0` | EF10 passed Windows/Linux CI run `51506001764` on `bcd091d`; `v10.0.0` tag/publish still needs explicit authorization |
+| EF8 branch | Implemented and CI passed | Release version `8.0.0`; separate branch/source/tests with branch-local evidence and Windows/Linux CI; `v8.0.0` tag/publish still needs explicit authorization |
+| EF10 release execution | Pending on `efcore/10.0` | Release version `10.0.0`; EF10 passed branch-local evidence and Windows/Linux CI; `v10.0.0` tag/publish still needs explicit authorization |
 
 ## 3. EF9 Port Notes (Differences from EF Core 10)
 
@@ -91,7 +103,12 @@ the [design baseline](efcore-opengauss-design.md).
   EF8/EF9/EF10: branch/PR runs install .NET 10/9/8 SDKs, run Release tests, pack and
   validate package shape on Windows/Linux; matching release tags run the isolated package
   consumer in PG/A/B/C/D and upload one `*.nupkg` for the protected Trusted Publishing
-  job. EF9 remote run: `51505749565` on `5144a11`.
+  job. EF9 remote run: `51509258741` on `bc7d84d`.
+- **Walkthrough test audit/version cleanup:** the independent `QuerySpecificationTests`
+  project now also pins `Microsoft.Build.Tasks.Core` `17.8.43` (`VersionOverride`,
+  `PrivateAssets=all`), so non-default test projects restore cleanly under
+  `NuGetAuditMode=all`. `HistoryAndMigrationSqlTests` asserts the EF9 history product
+  version `9.0.0` and the owned-projection skip reason refers to EF 9.0.0.
 - **Provider API adaptation:** EF9 has no `JsonTypePlaceholder`; structural JSON mapping is
   keyed to `JsonElement`. `JsonQueryExpression` exposes `EntityType` (not EF10's
   `StructuralType`); `QueryContext.ParameterValues` replaces EF10's `Parameters`; nullable
@@ -122,9 +139,9 @@ created for this run (`eflive_ef9_*`) and dropped afterwards. Raw logs are under
 
 | Scope | Command / trigger | Result | Evidence log |
 | --- | --- | --- | --- |
-| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` with `NuGetAuditMode=all` | 849 passed / 0 failed / 2 skipped (unit 219, functional 17, specification 613/2) | `ef9-offline-solution-03.log`, `ci-ef9-net9pkgs-latest.log` |
-| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `9.0.0.nupkg` 90748 bytes; `.snupkg` 32749 bytes; `lib/net9.0` | `ef9-pack-01.log` |
-| Package shape + isolated offline consumer | `Verify-Package.ps1 -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.9.0.0.nupkg -RunConsumer` | `PACKAGE_SHAPE_OK ... assets=lib/net9.0`; `PACKAGE_CONSUMER_OK` PG/A/B/C/D (`live=offline`) | `ef9-package-verify-01.log` |
+| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` with `NuGetAuditMode=all` | 849 passed / 0 failed / 2 skipped (unit 219, functional 17, specification 613/2) | `walkthrough-ef9-offline.log`, `ci-ef9-net9pkgs-latest.log` |
+| Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` (walkthrough build) | `9.0.0.nupkg` 90958 bytes; `.snupkg` 32617 bytes; `lib/net9.0` | `walkthrough-ef9-pack.log` |
+| Package shape + isolated offline consumer | `Verify-Package.ps1 -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.9.0.0.nupkg -RunConsumer` | `PACKAGE_SHAPE_OK ... assets=lib/net9.0`; `PACKAGE_CONSUMER_OK` PG/A/B/C/D (`live=offline`) | `walkthrough-ef9-package-verify.log` |
 | Live provider matrix | `OPENGAUSS_RUN_LIVE_TESTS=1`, `OPENGAUSS_TEST_CONNECTION_STRING=<dedicated mode db>`, `OPENGAUSS_TEST_COMPAT_MODE=<mode>`; `dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/... -c Release` | PG 217 passed / 0 failed / 1 skipped (`LIVE_AUTO_PROVISION_OK`, `LIVE_DELETE_OK`, permission fixture skipped); A/B/C/D 210 / 0 / 2 each; connector 0.2.2, EF 9.0.0.0, runtime 9.0.22, server version 9.2.4 | `ef9-live-{pg,a,b,c,d}.log` |
 | Official query specs | `dotnet test tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/... -c Release --no-build` with `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING` and mode | 363 passed / 8 skipped / 0 failed per mode on final test code; A-mode adapted assertion noted in §3 | `ef9-queryspec-{pg,a,b,c,d}.log` |
 | Live packed consumer | isolated `PackageConsumer` from `artifacts/package-consumer/app` with `OPENGAUSS_CONSUMER_LIVE=1` on fresh consumer DBs | `PACKAGE_CONSUMER_OK mode=<m> ... live=live-crud-transaction-migration-ok` in PG/A/B/C/D | `ef9-package-consumer-live-{pg,a,b,c,d}.log` |
@@ -132,7 +149,8 @@ created for this run (`eflive_ef9_*`) and dropped afterwards. Raw logs are under
 | Live migration sample | `Run-Migrations.ps1 -Mode All` with mode connection variables and `dotnet-ef` 9.0.0 | PASS all modes: initial apply, insert, upgrade, rollback upgrade, reapply twice, rollback to zero, cleanup | `ef9-sample-migrations-live.log` |
 | Live feature probe | `dotnet run --project samples/OpenGaussProviderFeatureProbe -c Release --no-build -- --mode all` | 60 passed / 0 failed | `ef9-sample-probe-live.log` |
 | Offline CLI/sample dry-run | `Run-Migrations.ps1 -Mode All -GenerateOnly`; `OpenGaussProviderFeatureProbe --dry-run --mode all` | CLI PASS all modes; probe 60 passed / 0 failed | `ef9-sample-migrations-all.log`, `ef9-sample-probe-dryrun.log` |
-| Remote CI | GitHub Actions run `51505749565` on push `efcore/9.0` @ `5144a11`; `.github/workflows/ci-cd.yml` | `verify` on `windows-latest` and `ubuntu-latest` both success: .NET 10/9/8 SDKs, Release tests, pack + `Verify-Package.ps1` shape validation; tag-only consumer and upload skipped because the ref is not a tag; `publish` skipped | `ci-github-run-51505749565.log` |
+| Release walkthrough | Clean clone at `bc7d84d`, `NuGetAuditMode=all`; offline, pack/consumer, QuerySpec, LiveTests base fixtures, samples dry-run/generate-only and live | Offline **849/0/2**; consumer 5/5; QuerySpec **363/8/0 per mode**; live base **210/0/2 per mode**; samples **60/0** dry-run/live; migration sample PASS all modes | `walkthrough-ef9-*.log` |
+| Remote CI | GitHub Actions run `51509258741` on push `efcore/9.0` @ `bc7d84d`; `.github/workflows/ci-cd.yml` | `verify` on `windows-latest` and `ubuntu-latest` both success: .NET 10/9/8 SDKs, Release tests, pack + `Verify-Package.ps1` shape validation; tag-only consumer and upload skipped because the ref is not a tag; `publish` skipped | `ci-github-run-51509258741.log` |
 | Sibling branch CI | GitHub Actions runs `51506001764` (`efcore/10.0` @ `bcd091d`) and `51505859355` (`efcore/8.0` @ `e0febfc`); shared aligned workflow | `verify` on `windows-latest` and `ubuntu-latest` both success with branch-local net10/net8 package lines; tag-only consumer skipped | `ci-github-run-51506001764.log`, `ci-github-run-51505859355.log` |
 
 Environment note: one intermediate B-mode query-spec attempt failed with connector

@@ -9,13 +9,21 @@ version branch, with mode-aware SQL, type mappings, migrations and reverse engin
 
 EF Core 9 on `efcore/9.0` is ported from the EF Core 10 provider design to `net9.0`
 against openGauss 7.0.0 LTS with `OpenGaussConnector` 0.2.2. EF9 results on 2026-12-24
-include **live openGauss PG/A/B/C/D acceptance**: live provider matrix PG 217 passed /
-1 skipped and A/B/C/D 210 passed / 2 skipped, official query-spec **363 passed / 8 skipped
-/ 0 failed per mode**, packed isolated consumer live in all modes, `dotnet-ef` 9.0.0 live
-update/rollback and scaffold-compile in all modes, live migration sample PASS and feature
-probe 60/60, plus **849 offline tests passed / 2 skipped**. Commit `5144a11` passed remote
-Windows/Linux GitHub Actions CI (run `51505749565`) with the `efcore.oceanbase`-aligned
-workflow; no tag or NuGet package has been published yet.
+include **live openGauss PG/A/B/C/D acceptance**: the full-fixture provider run reached PG
+217 passed / 1 skipped and A/B/C/D 210 passed / 2 skipped; the base-fixture release
+walkthrough reached 210 passed / 0 failed / 2 skipped per mode; official query-spec
+**363 passed / 8 skipped / 0 failed per mode**; packed isolated consumer live in all
+modes; `dotnet-ef` 9.0.0 live update/rollback and scaffold-compile in all modes; live
+migration sample PASS and feature probe 60/60; plus **849 offline tests passed / 2
+skipped**.
+
+**Release version: `9.0.0` (`net9.0`).** A clean-clone walkthrough on 2026-12-24
+re-verified audited offline tests, pack/isolated consumer, official query-spec, base live
+provider matrix, sample probe (60/0 dry-run and live) and migration sample (PASS
+generate-only and live) against fresh PG/A/B/C/D databases. Commit `bc7d84d` passed remote
+Windows/Linux GitHub Actions CI (run `51509258741`) with the `efcore.oceanbase`-aligned
+workflow. **The branch is release-ready; the authorized `v9.0.0` tag and NuGet publication
+remain pending, and no package has been published yet.**
 
 This is a first-release scope claim, not "all of EF Core" or "all openGauss
 capabilities". The [feature inventory](docs/efcore-opengauss-feature-inventory.md)
@@ -28,10 +36,9 @@ transaction promotion and openGauss versions/HA/modes outside the fixed scope re
 outside this increment.** See [Not implemented yet](#not-implemented-yet) and the
 [remaining work](docs/efcore-opengauss-development-progress.md).
 
-EF Core 10 on `efcore/10.0` is implemented and passed local plus Windows/Linux remote CI
-on commit `bcd091d` (run `51506001764`); its tag/publish execution remains pending. EF Core
-8 on `efcore/8.0` is implemented with its own local/live evidence and Windows/Linux CI
-run `51505859355` on `e0febfc`; its tag/publish execution also remains pending.
+EF Core 8 on `efcore/8.0` (release version `8.0.0`) and EF Core 10 on `efcore/10.0`
+(release version `10.0.0`) are implemented and verified with branch-local evidence and
+Windows/Linux CI; their authorized tag/publish execution remains pending.
 
 ## Install
 
@@ -39,11 +46,11 @@ run `51505859355` on `e0febfc`; its tag/publish execution also remains pending.
 dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 9.0.0
 ```
 
-| EF Core major | Package version | Target framework | EF Core dependency | Branch state |
+| EF Core major | Release version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
-| 10 | 10.0.0 | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local/live and Windows/Linux CI passed; release pending |
-| 9 | 9.0.0 (current source) | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
-| 8 | 8.0.0 | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live evidence and Windows/Linux CI passed; release pending |
+| 10 | 10.0.0 | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; branch-local offline/live/sample evidence and Windows/Linux CI passed; release-ready; tag/publish pending |
+| 9 | 9.0.0 (this branch) | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; branch-local offline/live/sample evidence and Windows/Linux CI passed; release-ready; tag/publish pending |
+| 8 | 8.0.0 | `net8.0` | `[8.0.0, 9.0.0)` | `efcore/8.0` — implemented; branch-local offline/live/sample evidence and Windows/Linux CI passed; release-ready; tag/publish pending |
 
 `OpenGaussConnector` is pinned to exact `[0.2.2]` on `efcore/9.0` (and on the other EF
 major branches). Each EF major is a

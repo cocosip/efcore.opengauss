@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Design baseline v1.6 (EF Core 9, 8 and 10 implemented and independently verified; each passed local/live evidence and Windows/Linux CI; tag/publish pending) |
+| Status | Design baseline v1.9 (release versions: EF Core 8 `8.0.0`, EF Core 9 `9.0.0`, EF Core 10 `10.0.0`; all three branches independently verified and release-ready; authorized tag/publish pending) |
 | Date | 2026-12-24 |
 | Goal | EF Core providers for openGauss 7.0.0 LTS across PG/A/B/C/D compatibility modes in one provider per EF major, built on public `OpenGaussConnector` APIs |
 | Scope/status | [Feature inventory](efcore-opengauss-feature-inventory.md) owns features, evidence and deferred capabilities |
@@ -175,9 +175,9 @@ the default solution so default CI needs no database or newly packed package.
 
 | EF Core | Branch | Package line | TFM / C# | EF dependency | Connector | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| 10 | `efcore/10.0` | `10.y.z` (current `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented; local/live and Windows/Linux CI verified; tag/publish pending |
-| 9 | `efcore/9.0` | `9.y.z` (current `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Implemented; branch-local local/live and Windows/Linux CI verified; tag/publish pending |
-| 8 | `efcore/8.0` | `8.y.z` (current `8.0.0`) | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | `[0.2.2]` | Implemented; branch-local local/live and Windows/Linux CI verified; tag/publish pending |
+| 10 | `efcore/10.0` | `10.y.z` (release `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented; branch-local local/live/sample and Windows/Linux CI verified; release-ready; tag/publish pending |
+| 9 | `efcore/9.0` | `9.y.z` (release `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Implemented; branch-local local/live/sample and Windows/Linux CI verified; release-ready; tag/publish pending |
+| 8 | `efcore/8.0` | `8.y.z` (release `8.0.0`) | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | `[0.2.2]` | Implemented; branch-local local/live/sample and Windows/Linux CI verified; release-ready; tag/publish pending |
 
 `master` is the documentation/shared-policy baseline; `dev` is reserved for the next EF
 major (11). A release tag `vX.Y.Z` must equal `v<Version>` on the matching branch and pass
