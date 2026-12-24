@@ -2,19 +2,12 @@
 
 [![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/9.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
 [![NuGet](https://img.shields.io/badge/nuget-v9.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/9.0.0)
-[![NuGet downloads](https://img.shields.io/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
+[![NuGet downloads](https://img.shields.io/badge/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/cocosip/efcore.opengauss/blob/efcore/9.0/LICENSE)
 
 Entity Framework Core 9 provider for openGauss 7.0.0 LTS single-node deployments across
 the **PG, A, B, C and D** compatibility modes exposed by `OpenGaussConnector`. One package
-and one branch support every mode; there are no per-mode packages or branches. **Release
-version: `9.0.0` (`net9.0`, EF Core `[9.0.0, 10.0.0)`).**
-
-## Packages
-
-| Package | Version | Purpose |
-| --- | --- | --- |
-| `Sharp.OpenGauss.EntityFrameworkCore` | [![NuGet](https://img.shields.io/badge/nuget-v9.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/9.0.0) | EF Core 9 provider for openGauss PG/A/B/C/D. |
+and one branch support every mode; there are no per-mode packages or branches.
 
 ## Install
 
@@ -22,11 +15,10 @@ version: `9.0.0` (`net9.0`, EF Core `[9.0.0, 10.0.0)`).**
 dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 9.0.0
 ```
 
-Target framework: `net9.0`. EF Core dependency: `[9.0.0, 10.0.0)`.
-`OpenGaussConnector` is pinned to exact `[0.2.2]`. EF Core 10 and 8 are released on
-`efcore/10.0` and `efcore/8.0` as `10.0.0` (tag `v10.0.0`) and `8.0.0` (tag `v8.0.0`)
-with their own evidence and CI. See the
-[root README](../../README.md) for branch status.
+Target framework: `net9.0`. EF Core dependency: `[9.0.0, 10.0.0)`. The provider depends
+on public `OpenGaussConnector` packages; their versions are centrally managed in
+[Directory.Packages.props](../../Directory.Packages.props). EF Core 8 and 10 have separate
+branches and packages. See the [root README](../../README.md) for branch and release status.
 
 ## Configure
 
@@ -43,14 +35,14 @@ protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         options => options.CompatibilityMode(OpenGaussCompatibilityMode.PG));
 ```
 
-`CompatibilityMode` accepts `PG`, `A`, `B`, `C` or `D`; it is never `Auto`. `Auto` is
-available in the connection string/Connector settings and is resolved and validated when the
-connection opens. Configure the expected mode when it is not PG. Connection authentication,
-TLS, pooling and routing stay `OpenGaussConnector` settings and are never rewritten by the
+`CompatibilityMode` accepts `PG`, `A`, `B`, `C` or `D`. `Auto` is available in the
+connection string/Connector settings and is resolved and validated when the connection
+opens; configure the expected mode when it is not PG. Connection authentication, TLS,
+pooling and routing stay `OpenGaussConnector` settings and are never rewritten by the
 provider. `Multiplexing=true` is rejected in every mode.
 
 Mode-aware behavior includes backtick identifiers and `CONCAT` in B; B-mode integer `~`,
-`^` and `/` use signed casts and `DIV`; A-mode empty strings/NULL behavior, DateOnly
+`^` and `/` use signed casts and `DIV`; A-mode empty strings/NULL behavior, `DateOnly`
 conversion and `ESCAPE chr(1)` for two-argument `LIKE`; decimal uses `numeric` and `ulong`
 uses `numeric(20,0)` consistently. `DateTimeOffset` maps to `timestamp with time zone` and
 normalizes nonzero offsets to the same UTC instant for scalar parameters, literals and
@@ -81,34 +73,33 @@ in projections/unions are emitted as `CAST(NULL AS <store type>)`. Migrations hi
 unqualified unless a schema is configured; EF9/10 migration locks are transaction-scoped
 `LOCK TABLE ... IN EXCLUSIVE MODE`.
 
-The provider supports relational model building (relationships, TPH/TPT/TPC, owned/split
-types, complex types), scalar mappings and explicit parameters, common LINQ translations,
-raw SQL, `EF.Functions.Collate`, set-based `ExecuteUpdate`/`ExecuteDelete`, writes/concurrency,
-transactions and savepoints, local `TransactionScope`, schema creation, migrations,
-`HasData` seeding, reverse engineering/scaffolding, compiled models, diagnostics and
-interceptors. One-dimensional primitive/enum arrays, rectangular rank-2 multidimensional
-arrays (`T[,]`) and `DateTimeOffset[]` are supported across PG/A/B/C/D. Built-in range types
-(`int4range`, `int8range`, `numrange`, `daterange`,
-`tsrange`, `tstzrange`) map through `OpenGaussRange<T>`. `UseHiLo` configures a sequence-
-backed hi-lo generator (default block 10). `UseOpenGauss(OpenGaussDataSource, ...)` accepts a
-caller-owned data source and uses its pool without disposing it. With `UseNodaTime()`, the
-public Connector plugin maps `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime`,
-`OffsetTime`, `OffsetDateTime`, `ZonedDateTime`, `Duration` and `Period`; non-UTC timestamp
-values are normalized to UTC before parameters reach the Connector, and A-mode `LocalDate`
-uses the server's timestamp compatibility representation.
-JSON/JSONB scalar string columns, EF `OwnsOne(...).ToJson()` owned objects, and
-`OwnsMany(...).ToJson()`/primitive `List<T>` properties inside JSON are supported, including
-path predicates, `Any`/`Contains` collection queries and partial updates. Scalar
-schema-qualified database functions map through `HasDbFunction` in projections and
-predicates. EF stored-procedure insert/update/delete mappings generate mode-aware `CALL`
-statements, including output key and rows-affected parameters in PG/A/B/C/D; B-mode
-single-query wrapper procedures normalize their string OUT uservars before EF propagation.
-JSON-backed jagged arrays (`T[][]`, except native `byte[][]`), native enum/composite/domain
-values, binary COPY through `DbContext.BulkCopy`/`BulkCopyAsync<TEntity>`, the
-`OpenGaussStoredProcedureScaffolder` catalog/code-generation extension, and automatic
-database/schema creation in `EnsureCreated` are also available.
+Provider additions beyond EF's built-in relational features:
 
-### Provider extension usage
+- One-dimensional primitive/enum arrays, `DateTimeOffset[]` and rectangular rank-2 arrays
+  (`T[,]`) are supported across PG/A/B/C/D. Built-in range types (`int4range`, `int8range`,
+  `numrange`, `daterange`, `tsrange`, `tstzrange`) map through `OpenGaussRange<T>`.
+- `UseHiLo` configures a sequence-backed hi-lo generator (default block 10).
+  `UseOpenGauss(OpenGaussDataSource, ...)` accepts a caller-owned data source and uses its
+  pool without disposing it.
+- With `UseNodaTime()`, the public Connector plugin maps `Instant`, `LocalDate`,
+  `LocalTime`, `LocalDateTime`, `OffsetTime`, `OffsetDateTime`, `ZonedDateTime`,
+  `Duration` and `Period`. Non-UTC timestamp values are normalized to UTC before parameters
+  reach the Connector; A-mode `LocalDate` uses the server's timestamp compatibility
+  representation.
+- JSON/JSONB scalar string columns, EF `OwnsOne(...).ToJson()` owned objects and
+  `OwnsMany(...).ToJson()`/primitive `List<T>` properties inside JSON are supported,
+  including path predicates, `Any`/`Contains` collection queries and partial updates.
+- Scalar schema-qualified database functions map through `HasDbFunction` in projections
+  and predicates. EF stored-procedure insert/update/delete mappings generate mode-aware
+  `CALL` statements, including output key and rows-affected parameters in PG/A/B/C/D.
+  B-mode single-query wrapper procedures normalize their string OUT uservars before EF
+  propagation.
+- JSON-backed jagged arrays (`T[][]`, except native `byte[][]`), native enum/composite/domain
+  values, binary COPY through `DbContext.BulkCopy`/`BulkCopyAsync<TEntity>`, the
+  `OpenGaussStoredProcedureScaffolder` catalog/code-generation extension, and automatic
+  database/schema creation in `EnsureCreated` are also available.
+
+### Jagged arrays, native types, bulk copy and routine scaffolding
 
 ```csharp
 // Jagged arrays are stored as JSONB by default (or explicit json/jsonb via HasColumnType).
@@ -142,6 +133,35 @@ model has no automatic procedure/entity association, so entity CRUD mappings rem
 explicit. Bulk copy covers mapped scalar table rows and skips generated `OnAdd`/
 `OnAddOrUpdate` keys; it is not a graph/owned/TPH bulk API.
 
+### EF Core 9-specific behavior
+
+EF Core 9 uses unnamed query filters and expression-tree `ExecuteUpdate` setters.
+Parameterized primitive collections use one array parameter with `unnest(...) WITH
+ORDINALITY`; `EF.Constant` inlines constant collections, and empty/constant collection
+behavior follows EF Core 9 APIs. `ParameterTranslationMode` is EF Core 10-only; that
+branch documents `EF.Parameter` and `EF.MultipleParameters`. See
+[EF Core 9 capabilities](https://learn.microsoft.com/ef/core/what-is-new/ef-core-9.0/whatsnew).
+
+## Migrations and scaffolding
+
+Use the normal EF design-time commands with a design-time factory or application startup
+and an externally supplied connection string. The isolated consumer verification covers:
+
+```powershell
+dotnet ef migrations add InitialCreate
+dotnet ef migrations script --idempotent --output migrations.sql
+dotnet ef database update
+dotnet ef database update 0
+dotnet ef dbcontext scaffold "<connection string>" OpenGauss.EntityFrameworkCore --no-onconfiguring
+```
+
+Generated migration code configures `UseOpenGauss` with the resolved mode. Migration
+`add`/`script`/`update`/`rollback`/`scaffold` and compile are covered in PG/A/B/C/D with
+the packed provider and the matching EF tooling. Scaffolding emits warnings and skips
+unsupported store types rather than inventing CLR mappings. `EnsureCreated` can create
+missing schemas and databases; migrations themselves do not create schemas automatically.
+Generated migration code keeps the resolved compatibility mode.
+
 ## Not supported or not yet implemented
 
 This is not a full EF Core/openGauss parity claim. The complete list with ownership and
@@ -150,8 +170,8 @@ reopening conditions is in the
 
 Not implemented by the provider (not a server-unsupported claim):
 
-- Rectangular rank-3+ arrays, multiranges (absent from the fixed openGauss 7.0.0 server), PostGIS,
-  precompiled queries/Native AOT/trimming claims, EF multiplexing and distributed
+- Rectangular rank-3+ arrays, multiranges (absent from the fixed openGauss 7.0.0 server),
+  PostGIS, precompiled queries/Native AOT/trimming claims, EF multiplexing and distributed
   transaction promotion.
 - openGauss 6.0.6, HA/primary-standby or modes outside PG/A/B/C/D; binaries or evidence
   from another EF Core major branch.
@@ -167,48 +187,12 @@ database owner is the connection username and `DBCOMPATIBILITY` is the configure
 mode; permission failures such as SQLSTATE `42501` are propagated. `EnsureDeleted` follows
 EF's destructive semantics.
 
-## Migrations and scaffolding
+## Verification and documentation
 
-Use the normal EF design-time commands with a design-time factory or application startup
-and an externally supplied connection string. The isolated consumer verification covers:
-
-```powershell
-dotnet ef migrations add InitialCreate
-dotnet ef migrations script --idempotent --output migrations.sql
-dotnet ef database update
-dotnet ef database update 0
-dotnet ef dbcontext scaffold "<connection string>" OpenGauss.EntityFrameworkCore --no-onconfiguring
-```
-
-Generated migration code configures `UseOpenGauss` with the resolved mode. Offline
-`dotnet ef` 9.0.0 migration `add`/`script` generation and compilation, plus live
-`database update`/rollback and `dbcontext scaffold` compilation were verified in
-PG/A/B/C/D with the packed provider 9.0.0 and Connector 0.2.2. Scaffolding emits warnings
-and skips unsupported store types rather than inventing CLR mappings. EnsureCreated can
-create missing schemas and databases; migrations themselves do not create schemas
-automatically.
-
-## Verification
-
-The current EF9 evidence is recorded in the
-[progress document](../../docs/efcore-opengauss-development-progress.md): offline solution
-849 passed / 2 skipped; live provider matrix on openGauss 7.0.0 LTS PG 217 passed / 1
-skipped and A/B/C/D 210 passed / 2 skipped; official query-spec 363 passed / 8 skipped /
-0 failed per mode; packed isolated consumer live in PG/A/B/C/D; `dotnet-ef` 9.0.0 live
-update/rollback/scaffold-compile in PG/A/B/C/D; live migration sample PASS and feature
-probe 60/60. The clean-clone release walkthrough on 2026-12-24 re-verified audited offline
-tests (849/0/2), pack/isolated offline consumer (5/5 modes), base live provider matrix
-(210/0/2 per mode), query-spec (363/8/0 per mode), and samples dry-run/live (probe 60/0;
-migration sample PASS all modes). Remote Windows/Linux GitHub Actions branch CI run
-`51524010554` passed on `374073e` with the `efcore.oceanbase`-aligned workflow. Tag
-`v9.0.0` passed tag workflow run `51532005359` (attempt 2): Release tests, pack/shape
-validation, isolated package consumer in PG/A/B/C/D, artifact upload and NuGet Trusted
-Publishing publish. **`Sharp.OpenGauss.EntityFrameworkCore` `9.0.0` is published on
-NuGet; the published package matches the tagged CI artifact entry-for-entry, with only
-NuGet's added `.signature.p7s` differing.** EF Core 10/8 separate evidence does not
-replace EF9 acceptance.
-
-For architecture, branch rules, feature IDs and the release checklist see the
-[documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),
-[feature inventory](../../docs/efcore-opengauss-feature-inventory.md) and
-[repository guidelines](../../docs/repository-guidelines.md).
+Current verification results for this branch are recorded in the
+[development progress](../../docs/efcore-opengauss-development-progress.md). Feature IDs,
+states and evidence profiles are in the
+[feature inventory](../../docs/efcore-opengauss-feature-inventory.md). Architecture,
+branch rules and the release checklist are in the
+[documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md)
+and [repository guidelines](../../docs/repository-guidelines.md).

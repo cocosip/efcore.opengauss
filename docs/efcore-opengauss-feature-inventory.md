@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Released `9.0.0` (EF9), `10.0.0` (EF10) and `8.0.0` (EF8) on their own branches against openGauss 7.0.0 LTS and `OpenGaussConnector` 0.2.2 in PG/A/B/C/D. EF9 tag `v9.0.0` at `374073e`: branch Windows/Linux CI run `51524010554` and tag run `51532005359` (verify, isolated consumer 5/5, publish) passed; `Sharp.OpenGauss.EntityFrameworkCore` `9.0.0` is published on NuGet and matches the tag artifact entry-for-entry (only `.signature.p7s` added). EF9: 69 Verified. EF10: 69 Verified, tag `v10.0.0`, run `51532005014`. EF8: 68 Verified + MIG-07 not applicable, tag `v8.0.0`, run `51532004258`. |
+| Status | This branch (`efcore/9.0`): release `9.0.0` published on NuGet; **69 of 69 features Verified**. EF10 (`10.0.0`) and EF8 (`8.0.0`) are evaluated independently on their branches. |
 | Date | 2026-12-24 |
 | Design | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Progress | [efcore.opengauss Development Progress](efcore-opengauss-development-progress.md) |
@@ -21,19 +21,19 @@
 | Verified | 69 of 69 | All features, including PKG-04 tag-run consumer and PKG-09 release execution |
 | Deferred (not counted above) | 6 capability groups | Explicitly out of the current scope; see section 4 |
 
-### Evidence profiles (EF9, 2026-12-24 live run)
+### Evidence codes
 
-| Code | Evidence |
+| Code | Meaning |
 | --- | --- |
-| OFFLINE | Default solution on Windows/.NET SDK 10.0.403, `net9.0`: 849 passed / 0 failed / 2 skipped (unit 219, functional 17, specification 613 passed / 2 skipped); `artifacts/evidence/ef9-offline-solution-03.log` |
-| LIVE | Provider live matrix on openGauss 7.0.0 build 2397a86f, Connector 0.2.2, EF 9.0.0.0, runtime 9.0.22: PG 217 passed / 0 failed / 1 skipped (create+delete fixtures pass; restricted-permission fixture skipped); A/B/C/D each 210 / 0 / 2; `artifacts/evidence/ef9-live-{pg,a,b,c,d}.log` |
-| QUERY | Official query/store-backed suite on EF Core 9.0.0 packages: 363 passed / 8 skipped / 0 failed per mode on final code; A-mode `GroupJoin_SelectMany_gets_flattened` assertion adapted to A-mode empty-string-as-NULL semantics; `artifacts/evidence/ef9-queryspec-{pg,a,b,c,d}.log` |
-| PACKAGE | Release version `9.0.0`; tag CI artifact `Sharp.OpenGauss.EntityFrameworkCore.9.0.0.nupkg` 90922 bytes (`sha256 9C742B2CD71683729E07074C09E0C710250DCD4E1941566843F30263643F02AF`, `.signature.p7s` added by NuGet on publish), `lib/net9.0`, EF Core `[9.0.0,10.0.0)`, Connector `[0.2.2]`; shape + isolated offline consumer 5/5 modes; published on NuGet with tag-artifact entries/hashes matching; earlier live isolated consumer `PACKAGE_CONSUMER_OK ... live=live-crud-transaction-migration-ok` in PG/A/B/C/D; `walkthrough-ef9-pack.log`, `walkthrough-ef9-package-verify.log`, `ef9-package-consumer-live-{pg,a,b,c,d}.log` |
-| CLI | Isolated `dotnet-ef` 9.0.0 with packed `Sharp.OpenGauss.EntityFrameworkCore 9.0.0`: `migrations add`, `database update`, `dbcontext scaffold` (schema `gaussdb`) then build 0 errors, and rollback to 0 in PG/A/B/C/D; offline generate-only also passes; `artifacts/evidence/ef9-cli-*.log`, `artifacts/tooling-consumer-ef9/Scaffold*` |
-| LIVE(SAMPLES) | Migration validation sample live PASS all modes (apply, insert, upgrade, rollback, reapply, rollback to zero, cleanup); feature probe live 60 passed / 0 failed (12 scenarios × 5 modes); `ef9-sample-migrations-live.log`, `ef9-sample-probe-live.log` |
-| OFFLINE(CLI/SAMPLES) | `dotnet-ef` 9.0.0 generate-only PASS PG/A/B/C/D; probe dry-run 60 passed / 0 failed; `ef9-sample-migrations-all.log`, `ef9-sample-probe-dryrun.log` |
-| CI | Remote GitHub Actions branch run `51524010554` on `efcore/9.0` @ `374073e`: `verify` on `windows-latest` and `ubuntu-latest` both success (.NET 10/9/8 SDKs, Release default solution, pack and package-shape validation). Tag run `51532005359` @ `v9.0.0` (attempt 2): verify on `windows-latest` (Release tests, pack/shape, isolated PackageConsumer PG/A/B/C/D, upload artifact) and `publish` (Trusted Publishing OIDC + NuGet push) both success; `artifacts/tmp/tag-ef9-publish-attempt2.log` |
-| RELEASE WALKTHROUGH | Clean clone at `bc7d84d` with `NuGetAuditMode=all`, 2026-12-24: offline **849 passed / 0 failed / 2 skipped**; pack/isolated offline consumer 5/5 modes; base live provider matrix **210 passed / 0 failed / 2 skipped per mode**; QuerySpec **363 / 8 / 0 per mode**; samples dry-run and live **60 / 0**; migration sample PASS generate-only and live all modes; temp `efwalk_ef9_*` databases dropped; `artifacts/evidence/walkthrough-ef9-*.log` |
+| OFFLINE | Default solution builds and passes in Release without a real database. |
+| LIVE | Opt-in provider live suite against openGauss 7.0.0 LTS in PG/A/B/C/D with cleanup. |
+| QUERY | Opt-in official query/store-backed specification suite per mode. |
+| PACKAGE | Packed `.nupkg` shape and isolated consumer restore/run. |
+| CLI | Isolated packed `dotnet ef` migration/scaffold flow. |
+| LIVE(SAMPLES) | Feature probe and migration validation sample against live databases. |
+| CI | Branch and tag GitHub Actions verification. |
+| DOCS | Documentation review: install, versions/TFMs, modes, gaps, examples and current status. |
+| RELEASE | Tag CI, package verification and NuGet publish. |
 
 ## 2. First-Release and Post-Release Features
 
@@ -99,25 +99,25 @@
 | DES-03 | Compiled models: design-time `dbcontext optimize` generation, compile, runtime load and query | P1 | 8, 9, 10 | Generated model compiles/loads/queries with provider annotations/value generation/type mappings | Verified — OFFLINE (EF9) |
 | DES-04 | Stored-procedure/function scaffolder extension reading `pg_proc` via public Connector APIs and emitting C# routine signatures: compilable scalar `HasDbFunction` mappings for input-only functions and entity-mapping templates/comments for procedures and OUT parameters | P1 | 8, 9, 10 | Live PG/A/B/C/D catalog reads procedure names/kinds/parameter directions and types and emits expected model code; EF entity INSERT/UPDATE/DELETE mappings remain explicit because the relational scaffolding model has no routine/entity association | Verified — OFFLINE, LIVE |
 | DIAG-01 | Diagnostics/safety: EF logging with sensitive data off by default, error chain preservation, DbUpdateException entries, concurrency events, interceptors and cancellation | P0 | 8, 9, 10 | Default/sensitive log checks, sync/async interceptor and SQLSTATE chain tests; no credential leakage | Verified — OFFLINE, LIVE |
-| PKG-01 | Package contract: Sharp.OpenGauss.EntityFrameworkCore, net9.0 asset, bounded EF dependency and exact Connector pin, README/symbols | P0 | 8, 9, 10 | `.nupkg` shape/TFM/EF range/Connector version/README/symbols; no extra assets/project references | Verified — PACKAGE (EF9) |
-| PKG-02 | Offline unit/functional suite covering options, SQL, mappings, query/write orchestration and error paths | P0 | 8, 9, 10 | Default solution Release tests pass on Windows and Linux; tests never access a real database | Verified — OFFLINE, CI (Windows/Linux GitHub Actions branch run 51524010554 and tag run 51532005359) |
-| PKG-03 | Official Relational specification tests matching the branch EF major, selected families and documented skips | P0 | 8, 9, 10 | Selected offline families pass in default CI; query-spec families count under live acceptance; skips recorded | Verified — OFFLINE, QUERY, CI (Windows/Linux GitHub Actions branch run 51524010554 and tag run 51532005359) |
-| PKG-04 | Isolated PackageConsumer: restore from local feed plus public NuGet and run minimal CRUD/transaction/migration | P0 | 8, 9, 10 | On tag workflow, isolated consumer restores packed provider and executes; no project-reference leak | Verified — PACKAGE (tag run `51532005359` isolated consumer passed PG/A/B/C/D against the tagged artifact; local offline/live consumer 5/5 modes) |
-| PKG-05 | CI/CD workflow: Windows/Linux matrix, SDKs, Release build/test, pack, package-shape, version/tag/branch checks, protected publish job | P0 | 8, 9, 10 | Branch PR/push CI passes; invalid tags fail; publish wiring verified without unauthorized publish | Verified — CI (Windows/Linux branch run `51524010554` and tag run `51532005359` verify+publish passed), local workflow validation |
-| PKG-06 | Live acceptance suite/environment record: openGauss 7.0.0 LTS PG/A/B/C/D profiles for types, queries, concurrency, transactions, migrations, reverse engineering and retry | P0 | 8, 9, 10 | Opt-in live matrix records environment/counts per mode, cleans authorized objects, and supplies all required live evidence | Verified — LIVE (PG 217/0/1; A/B/C/D 210/0/2; Connector 0.2.2) |
-| PKG-07 | ToolingConsumer: isolated `dotnet ef migrations add/script/database update` and `dbcontext scaffold` using packed provider | P1 | 8, 9, 10 | Per-branch isolated CLI produces/applies/rolls back/scaffolds compilable context; versions recorded | Verified — CLI (dotnet-ef 9.0.0 generate/update/rollback/scaffold compile in PG/A/B/C/D) |
+| PKG-01 | Package contract: Sharp.OpenGauss.EntityFrameworkCore, branch TFM asset, bounded EF dependency and Connector dependency declared in `Directory.Packages.props`, README/symbols | P0 | 8, 9, 10 | `.nupkg` shape/TFM/EF range/Connector dependency/README/symbols; no extra assets/project references | Verified — PACKAGE |
+| PKG-02 | Offline unit/functional suite covering options, SQL, mappings, query/write orchestration and error paths | P0 | 8, 9, 10 | Default solution Release tests pass on Windows and Linux; tests never access a real database | Verified — OFFLINE, CI |
+| PKG-03 | Official Relational specification tests matching the branch EF major, selected families and documented skips | P0 | 8, 9, 10 | Selected offline families pass in default CI; query-spec families count under live acceptance; skips recorded | Verified — OFFLINE, QUERY, CI |
+| PKG-04 | Isolated PackageConsumer: restore from local feed plus public NuGet and run minimal CRUD/transaction/migration | P0 | 8, 9, 10 | On tag workflow, isolated consumer restores packed provider and executes; no project-reference leak | Verified — PACKAGE |
+| PKG-05 | CI/CD workflow: Windows/Linux matrix, SDKs, Release build/test, pack, package-shape, version/tag/branch checks, protected publish job | P0 | 8, 9, 10 | Branch PR/push CI passes; invalid tags fail; publish wiring verified without unauthorized publish | Verified — CI |
+| PKG-06 | Live acceptance suite/environment record: openGauss 7.0.0 LTS PG/A/B/C/D profiles for types, queries, concurrency, transactions, migrations, reverse engineering and retry | P0 | 8, 9, 10 | Opt-in live matrix records environment/counts per mode, cleans authorized objects, and supplies all required live evidence | Verified — LIVE |
+| PKG-07 | ToolingConsumer: isolated `dotnet ef migrations add/script/database update` and `dbcontext scaffold` using packed provider | P1 | 8, 9, 10 | Per-branch isolated CLI produces/applies/rolls back/scaffolds compilable context; versions recorded | Verified — CLI |
 | PKG-08 | Documentation set: root/package README, architecture, feature/gap inventory, progress, repository rules, install/version/mode guidance and limitations | P0 | 8, 9, 10 | Docs list install, versions/TFMs, supported modes, unsupported/gaps, examples and current verification; links/secrets verified | Verified — DOCS |
-| PKG-09 | Release execution: branch gate checklist, tag creation and NuGet publish only after explicit authorization | P0 | 8, 9, 10 | Release checklist complete; stable tag passes CI; published package matches verified artifact; no unauthorized publish | Verified — RELEASE (tag `v9.0.0` at `374073e`; run `51532005359` attempt 2 verify+publish passed; `9.0.0` published on NuGet; published entries/hashes match tag artifact plus NuGet `.signature.p7s`) |
+| PKG-09 | Release execution: branch gate checklist, tag creation and NuGet publish only after explicit authorization | P0 | 8, 9, 10 | Release checklist complete; stable tag passes CI; published package matches verified artifact; no unauthorized publish | Verified — RELEASE |
 
 ## 3. Release Gate Mapping
 
-| Gate | Required features | EF9 state |
+| Gate | Required features | State |
 | --- | --- | --- |
-| M1 EF9 vertical slice | CFG, CON, MOD-01 minimum, SQL, MAP, QRY-01 minimum, UPD-01, PKG-01/02/04 | Offline tests/package/CLI generate-only/sample dry-run, live provider/query/consumer/CLI/samples, Windows/Linux CI run `51524010554` and tag run `51532005359` verify+consumer+publish passed |
-| M2 EF8 vertical slice | Same minimum slice on the other branch | Released at `8.0.0` from tag `v8.0.0`; independently verified on `efcore/8.0` with branch-local walkthrough, Windows/Linux CI and tag run `51532004258` verify+consumer+publish |
-| M3 All-branch core complete | All P0 features on all three branches | EF10, EF9 and EF8 core implemented, independently verified and published; all three tag workflows passed verify+consumer+publish |
-| M4 Real-database acceptance | CON-02, MOD-01, MAP-01..05, QRY-01..11, UPD-01..03, TXN-01/02, SCH-01/02, MIG-01..03, MIG-06, DES-01/02, DIAG-01, PKG-06 | EF9 passed on PG/A/B/C/D on 2026-12-24 |
-| M5 Release readiness | All P0 verified on branch, P1 features verified or explicitly deferred, PKG-08/09 satisfied | Complete for `9.0.0`: all P0 verified on branch, P1 verified or explicitly deferred, PKG-04/PKG-08/PKG-09 verified; package published on NuGet and content-matched to the tag artifact |
+| M1 This branch vertical slice | CFG, CON, MOD-01 minimum, SQL, MAP, QRY-01 minimum, UPD-01, PKG-01/02/04 | Complete: offline tests, package, CLI, live provider/query/consumer/samples and branch CI passed |
+| M2 Sibling vertical slices | Same minimum slice on the other branches | Released independently on `efcore/10.0` and `efcore/8.0` with branch-local evidence and CI |
+| M3 All-branch core complete | All P0 features on all three branches | Complete: EF10, EF9 and EF8 are independently verified and published |
+| M4 Real-database acceptance | CON-02, MOD-01, MAP-01..05, QRY-01..11, UPD-01..03, TXN-01/02, SCH-01/02, MIG-01..03, MIG-06, DES-01/02, DIAG-01, PKG-06 | Passed on PG/A/B/C/D |
+| M5 Release readiness | All P0 verified on branch, P1 features verified or explicitly deferred, PKG-08/09 satisfied | Complete for this branch: features verified, package consumer and docs verified, package published on NuGet |
 
 ## 4. Explicitly Deferred Capabilities (Not Counted as Features)
 
@@ -127,37 +127,30 @@ not verified and must not be advertised as supported.
 
 | Capability | Classification and current decision | Reopen only when |
 | --- | --- | --- |
-| Compatibility modes outside Connector `PG/A/B/C/D` (for example M-Compatibility) | Connector public-surface limitation: the pinned enum exposes only PG/A/B/C/D. This is not proof the server lacks other modes. | Connector exposes a public mode and per-mode SQL/type/DDL tests exist. |
+| Compatibility modes outside Connector `PG/A/B/C/D` (for example M-Compatibility) | Connector public-surface limitation: the public enum exposes only PG/A/B/C/D. This is not proof the server lacks other modes. | Connector exposes a public mode and per-mode SQL/type/DDL tests exist. |
 | openGauss 6.0.6, oGRAC, primary/standby/HA, distributed transactions | Fixed deployment scope: acceptance is single-node openGauss 7.0.0 only. No version/HA/distributed claim. | A separate environment, design and acceptance matrix exist. |
 | Multiranges (`int4multirange`, etc.) | **Server boundary:** openGauss 7.0.0 rejected `int4multirange` (`42704`); no live server type exists. Enum/composite/domain are implemented separately under MAP-12. | A server version/type extension exposes multirange capabilities and public Connector mapping plus live tests exist. |
 | PostGIS | Fixed server image does not have PostGIS installed (`postgis_full_version()` returns `42883`); provider integration and NetTopologySuite dependency policy are not claimed. | A server with PostGIS extension available plus package/extension policy and per-mode tests agreed. |
 | Precompiled queries, Native AOT, trimming | **Explicitly deferred at user request:** official EF Core precompiled/AOT tooling and Connector trim metadata are still unstable/incomplete (Connector docs mark Native AOT/trimming temporarily not done and composite mapping not trimming-safe); compiled models are supported. | EF stable APIs and Connector AOT/trim metadata plus publish/trim runtime tests in every mode. |
 | Multiplexing with EF | Connector/EF transaction contract conflict; provider rejects `Multiplexing=true` in every mode. | EF exposes a supported multiplexing contract and Connector proves transaction/state isolation. |
 
-### Reference check and driver boundary (EF9 branch, 2026-12-24)
+### Driver boundary notes
 
-- **No maintained official openGauss EF provider exists to mirror.**
-  `OpenGauss.EntityFrameworkCore.*` and `github.com/opengauss/efcore.pg` return 404; the
-  only openGauss EF package on NuGet is third-party `Ericc.EntityFrameworkCore.OpenGauss`
-  2.0.0, targeting `net6.0`/EF Core 6.0.22. EF9 references are PostgreSQL-only
-  `Npgsql.EntityFrameworkCore.PostgreSQL` 9.0.4 (multiranges, NetTopologySuite plugin and
-  NodaTime plugin and `xmin` concurrency tokens; the same capabilities exist in EF10's
-  10.0.4) and `HuaweiCloud.EntityFrameworkCore.GaussDB` 0.0.1 for `net10.0`/EF Core 10.0.0, whose
-  source contains GaussDB multirange/NetTopologySuite/NodaTime mappings but targets
-  GaussDB and its own driver; no matching EF10 plugin packages are published on NuGet.
+- **Reference implementations are not runtime dependencies.** Npgsql and
+  `Npgsql.EntityFrameworkCore.PostgreSQL` are PostgreSQL-only references; no official
+  openGauss EF Core provider is mirrored. The provider depends only on public
+  `OpenGaussConnector` APIs and public EF Core APIs.
 - **Fixed-server facts keep the deferred decisions unchanged.** openGauss 7.0.0 has no
-  multirange types (`42704`) and no PostGIS extension (`42883`); EF Core
-  NativeAOT/precompiled queries remain experimental and provider-dependent, and
-  Connector 0.2.2 marks Native AOT/trimming as not a target. A PostgreSQL/GaussDB
-  feature is not an openGauss provider requirement until the fixed server and Connector
-  expose it and live acceptance is possible.
+  multirange types (`42704`) and no PostGIS extension (`42883`); precompiled/AOT/trimming
+  tooling and Connector metadata are not stable targets. A PostgreSQL/GaussDB feature is
+  not an openGauss provider requirement until the fixed server and Connector expose it and
+  live acceptance is possible.
 - **NodaTime non-UTC offsets are a provider-normalized boundary, not a Connector gap.**
   `timestamptz` stores a UTC instant; the provider converts non-UTC
-  `DateTimeOffset`/`OffsetDateTime`/`ZonedDateTime` values to UTC before calling
-  Connector for scalar parameters, literals and supported arrays. Connector's NodaTime
-  plugin accepts only UTC offsets for `timestamptz`, matching Npgsql 9/10's NodaTime
-  converters, which reject non-zero offsets. No Connector change is requested; direct
-  ADO.NET callers normalize to UTC as documented.
+  `DateTimeOffset`/`OffsetDateTime`/`ZonedDateTime` values to UTC before calling Connector
+  for scalar parameters, literals and supported arrays. Connector's NodaTime plugin
+  accepts only UTC offsets for `timestamptz`; direct ADO.NET callers normalize to UTC as
+  documented.
 
 ## 5. Maintenance Rules
 

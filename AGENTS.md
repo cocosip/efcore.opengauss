@@ -57,12 +57,13 @@ Follow the [repository guidelines](docs/repository-guidelines.md).
   and `RETURNING` clauses are named. Do not hardcode `public`; unqualified objects
   follow the server `search_path`. Mode must participate in the options/service-provider
   cache key (and model cache key when it affects model annotations).
-- Map only the scalar types claimed in design §5.5. Every bound parameter must carry an
+- Map only the scalar types claimed in design §5.4. Every bound parameter must carry an
   explicit public ADO type (`DbType` and/or `DataTypeName`, with `DBNull.Value` for null).
   Unknown store types and unsupported expressions fail with standard EF errors or a
   clear provider exception; they never silently fall back to client evaluation.
 - First-release keys use `serial`/`bigserial`/`smallserial` through provider conventions
-  and migrations (D5). Modification commands use one SQL command per batch (D6).
+  and migrations (D5). Modification commands default to one SQL command per batch;
+  `MaxBatchSize(n)` is explicit opt-in (D6).
 - Provider options are immutable `With*` copies; singletons hold configuration only.
   Never mutate caller connection strings, Connector logging, TLS, authentication or pool
   settings.
@@ -88,6 +89,8 @@ Follow the [repository guidelines](docs/repository-guidelines.md).
 ## Documentation and maintenance
 
 - Keep repository documentation in English and use repository-relative links.
+- Keep docs free of fixed Connector versions, ephemeral commit hashes, CI run IDs and
+  duplicated verification logs; reference the owning configuration or evidence document.
 - Update the owning document in place; do not create a new status/progress document for
   each feature or test run. Preserve stable feature/task IDs and do not renumber them.
 - Before claiming a feature is implemented or verified, update its inventory state only
