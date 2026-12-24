@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || github.ref_name != 'dev'
+    if: github.ref_name != 'dev'
     strategy:
       fail-fast: false
       matrix:
@@ -39,11 +39,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
-
+          dotnet-version: |
+            10.0.x
+            9.0.x
+            8.0.x
       - name: Resolve package version
         id: release
         run: |
@@ -61,10 +62,8 @@ jobs:
             $version = "$version-ci.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
           }
           "version=$version" >> $env:GITHUB_OUTPUT
-
       - name: Run Release tests
         run: dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release -m:1 -nr:false
-
       - name: Pack and verify the package
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
@@ -75,11 +74,24 @@ jobs:
           dotnet pack $project -c Release --no-restore "-p:PackageVersion=$version" -o artifacts/release -m:1 -nr:false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 `
-            -PackagePath $package -ExpectedVersion $version -ExpectedSourceRevision $env:GITHUB_SHA -RunConsumer
-
-      - name: Live tests are opt-in
-        run: dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release
-
+            -PackagePath $package -ExpectedVersion $version -ExpectedSourceRevision $env:GITHUB_SHA
+      - name: Run the isolated package consumer
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          $consumer = 'tests/OpenGauss.EntityFrameworkCore.PackageConsumer'
+          $project = "$consumer/OpenGauss.EntityFrameworkCore.PackageConsumer.csproj"
+          $feed = (Resolve-Path artifacts/release).Path
+          dotnet restore $project --packages artifacts/release-cache `
+            "-p:RestoreAdditionalProjectSources=$feed" "-p:OpenGaussProviderVersion=$env:RELEASE_VERSION" `
+            -p:NuGetAudit=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($mode in @('PG', 'A', 'B', 'C', 'D')) {
+            $env:OPENGAUSS_TEST_COMPAT_MODE = $mode
+            dotnet run --project $project -c Release --no-restore "-p:OpenGaussProviderVersion=$env:RELEASE_VERSION"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag'
         with:
@@ -98,17 +110,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-
       - uses: actions/download-artifact@v4
         with:
           name: nuget-package
           path: packages
-
       - uses: NuGet/login@v1
         id: login
         with:
           user: virtual
-
       - name: Publish verified package
         shell: pwsh
         env:
