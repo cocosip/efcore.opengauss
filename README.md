@@ -1,5 +1,11 @@
 # openGauss Entity Framework Core provider
 
+[![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/9.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
+[![NuGet](https://img.shields.io/nuget/v/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
+[![NuGet downloads](https://img.shields.io/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
+[![OpenGaussConnector](https://img.shields.io/nuget/v/OpenGaussConnector.svg?label=OpenGaussConnector)](https://www.nuget.org/packages/OpenGaussConnector/)
+[![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+
 Entity Framework Core provider for openGauss 7.0.0 LTS single-node deployments, built on the
 public [OpenGaussConnector](https://www.nuget.org/packages/OpenGaussConnector) ADO.NET API.
 It supports the **PG, A, B, C and D** compatibility modes in one provider package and one
@@ -44,6 +50,14 @@ EF Core 8 on `efcore/8.0` (release version `8.0.0`, tag `v8.0.0`, tag run `51532
 and EF Core 10 on `efcore/10.0` (release version `10.0.0`, tag `v10.0.0`, tag run
 `51532005014`) are independently released with branch-local evidence, Windows/Linux CI
 and published NuGet packages.
+
+## Packages
+
+| Package | Version | Purpose |
+| --- | --- | --- |
+| `Sharp.OpenGauss.EntityFrameworkCore` | [![NuGet](https://img.shields.io/nuget/v/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/) | EF Core provider for openGauss PG/A/B/C/D. |
+| `OpenGaussConnector` | [![NuGet](https://img.shields.io/nuget/v/OpenGaussConnector.svg)](https://www.nuget.org/packages/OpenGaussConnector/) | ADO.NET connector dependency (pinned exact `[0.2.2]`). |
+| `OpenGaussConnector.NodaTime` | [![NuGet](https://img.shields.io/nuget/v/OpenGaussConnector.NodaTime.svg)](https://www.nuget.org/packages/OpenGaussConnector.NodaTime/) | NodaTime type plugin dependency (pinned exact `[0.2.2]`). |
 
 ## Install
 
