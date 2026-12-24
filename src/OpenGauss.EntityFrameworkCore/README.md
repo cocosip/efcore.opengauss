@@ -179,7 +179,8 @@ The current EF10 local evidence is recorded in the
 849 passed / 2 skipped, official query specs 398 passed / 9 skipped / 0 failed per mode,
 live provider suite PG 224 passed and A/B/C/D 210 passed / 2 skipped (optional PG-only
 fixtures), plus passing package shape/consumer, isolated CLI and sample checks. Remote
-Linux/GitHub Actions CI, tag consumer execution and NuGet publication remain pending
+GitHub Actions CI passed on `windows-latest` and `ubuntu-latest` (run `51297632920` on
+`774771c`). Tag consumer execution and NuGet publication remain pending explicit
 authorization.
 
 For architecture, branch rules, feature IDs and the release checklist see the

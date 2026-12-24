@@ -175,7 +175,7 @@ the default solution so default CI needs no database or newly packed package.
 
 | EF Core | Branch | Package line | TFM / C# | EF dependency | Connector | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| 10 | `efcore/10.0` | `10.y.z` (current `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented and locally verified; release gates pending |
+| 10 | `efcore/10.0` | `10.y.z` (current `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented; local and Windows/Linux CI verified; tag/publish pending |
 | 9 | `efcore/9.0` | `9.y.z` when implemented | `net9.0` / 13.0 planned | `[9.0.0, 10.0.0)` | `[0.2.2]` planned | Not started; branch reserved |
 | 8 | `efcore/8.0` | `8.y.z` when implemented | `net8.0` / 12.0 planned | `[8.0.0, 9.0.0)` | `[0.2.2]` planned | Not started; branch reserved |
 
@@ -429,7 +429,7 @@ results are in the [progress document](efcore-opengauss-development-progress.md)
 | --- | --- | --- |
 | Connector is a `0.x` preview line and may change public APIs | Restore/behavior drift | Exact pin `[0.2.2]`; any upgrade is explicit, reruns all gates and updates the pin everywhere |
 | EF Core 8/9 branches are not started | Repository-wide three-branch goal incomplete | Port feature groups per branch, pin matching tests, run offline/live/package gates; never reuse EF10 evidence |
-| Remote CI/tag workflow not executed; OIDC/NuGet identity not configured | Cannot claim release readiness | Commit, push/PR, run Windows/Linux CI, configure Trusted Publishing and require explicit authorization for tag/publish |
+| Tag workflow and package publication not executed; NuGet Trusted Publishing (OIDC) not verified | Cannot claim release readiness | Confirm Trusted Publishing for `cocosip/efcore.opengauss` (`NuGet/login@v1`, user `virtual`), push tag `v10.0.0` only with explicit authorization, verify tag-run consumer and published artifact |
 | Fixed single-node acceptance environment; HA/distributed/other versions untested | Support claims must stay bounded | Keep environment/mode matrix in inventory; require separate design/evidence before broadening |
 | Provider/public Connector type surface lacks some PostgreSQL types (rectangular rank-3+ arrays, multiranges, PostGIS, etc.) | Advertised parity would be false | Keep the deferred backlog explicit; implement as separate increments with acceptance criteria |
 | Server reports `server_version` 9.2.4 and lacks rowversion/backtick savepoint/wide temporal precision | Wrong version gates or unrealistic compatibility claims | Use Connector version/mode properties; document confirmed limits; never extrapolate PostgreSQL parity |

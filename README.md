@@ -13,10 +13,13 @@ official query specifications **398 passed / 9 skipped / 0 failed per mode**, li
 suite **PG 224 passed / 0 skipped** (including optional permission/delete/create fixtures)
 and **A/B/C/D 210 passed / 2 skipped**, plus passing package, CLI and sample checks.
 
-This is a first-release scope claim, not "all of EF Core" or "all openGauss capabilities".
-The [feature inventory](docs/efcore-opengauss-feature-inventory.md) records **64 Verified /
-4 Implemented / 1 Not started** features; the four implemented features await remote
-CI/tag evidence. EF Core 10 now includes JSON-backed jagged arrays (`T[][]`), native
+Provider commit `774771c` passed remote Windows/Linux GitHub Actions CI (run
+`51297632920`); the documentation follow-up is local until pushed, and no tag or NuGet
+package has been published yet. This is a first-release scope claim, not "all of EF
+Core" or "all openGauss capabilities". The
+[feature inventory](docs/efcore-opengauss-feature-inventory.md) records **67 Verified /
+1 Implemented / 1 Not started** features; PKG-04 awaits the tag-run consumer and PKG-09
+is the release execution. EF Core 10 now includes JSON-backed jagged arrays (`T[][]`), native
 enum/composite/domain mappings, a stored-procedure/function scaffolder extension, EF
 bulk copy over Connector binary COPY and automatic database/schema creation in
 `EnsureCreated`. **Multiranges, PostGIS, precompiled/AOT, EF multiplexing, distributed
@@ -33,7 +36,7 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
 
 | EF Core major | Package version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
-| 10 | 10.0.0 (current source) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented and locally verified |
+| 10 | 10.0.0 (current source) | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local and Windows/Linux CI passed; release pending |
 | 9 | not started | `net9.0` planned | `[9.0.0, 10.0.0)` planned | `efcore/9.0` — reserved; no package or support claim |
 | 8 | not started | `net8.0` planned | `[8.0.0, 9.0.0)` planned | `efcore/8.0` — reserved; no package or support claim |
 

@@ -10,50 +10,59 @@ the [design baseline](efcore-opengauss-design.md).
 | Branch / target | `efcore/10.0` / `net10.0`, provider version `10.0.0` (current source) |
 | Dependencies | EF Core `10.0.0`, `OpenGaussConnector` exact `[0.2.2]`, .NET SDK 10.0.403/runtime 10.0.14 |
 | Acceptance environment | openGauss 7.0.0 LTS single-node, PG/A/B/C/D, TLS required, Windows NT 10.0.26300.0 |
-| Last updated | 2026-12-23 |
+| Last updated | 2026-12-24 |
 
 ## 1. Current Status
 
-- **EF10 implementation and local acceptance are complete.** Local tests, live matrix,
-  package, CLI and samples pass with Connector 0.2.2.
-- **Feature state:** 64 of 69 feature rows are `Verified`; PKG-02, PKG-03, PKG-04 and
-  PKG-05 are `Implemented` awaiting remote CI/tag evidence; PKG-09 release execution is
-  `Not started`. See the [inventory summary](efcore-opengauss-feature-inventory.md#1-status-summary).
+- **EF10 implementation and acceptance are complete.** Local tests, live matrix, package,
+  CLI and samples pass with Connector 0.2.2. Commit `774771c` is pushed to
+  `origin/efcore/10.0`, and remote GitHub Actions run `51297632920` passed on both
+  `windows-latest` and `ubuntu-latest` (Release tests, pack and isolated package
+  verification). Tag creation and NuGet publication have not run.
+- **Feature state:** 67 of 69 feature rows are `Verified`; PKG-04 is `Implemented`
+  awaiting the tag-run consumer; PKG-09 release execution is `Not started`. See the
+  [inventory summary](efcore-opengauss-feature-inventory.md#1-status-summary).
 - **This is a first-release scope claim, not full EF Core/openGauss parity.** Deferred
   capabilities are explicitly listed in the
   [inventory](efcore-opengauss-feature-inventory.md#4-explicitly-deferred-capabilities-not-counted-as-features).
   Opt-in provider/catalog/migration/tooling/query-spec/sample evidence is recorded below.
 - **EF Core 8 and 9 branches are not started.** `efcore/8.0` and `efcore/9.0` are reserved
-  for independent ports; EF10 evidence cannot be reused as their acceptance.
+  for independent ports; EF10 evidence cannot be reused as their acceptance. EF Core 9 is
+  the next increment.
 
 ### Milestones
 
 | Milestone | State | Summary |
 | --- | --- | --- |
-| M1 EF10 vertical slice | Locally complete | Offline suite, package, live matrix, query specs, CLI and samples pass |
+| M1 EF10 vertical slice | Complete locally and in remote CI | Offline suite, package, live matrix, query specs, CLI and samples pass; Windows/Linux CI passed |
 | M2 EF9/EF8 vertical slices | Not started | Reserved branches; no port or package yet |
 | M3 All-branch core complete | Not started for EF8/9 | EF10 core implemented; EF8/9 must adapt version-local APIs and run their own gates |
 | M4 Live-database acceptance | EF10 passed | PG/A/B/C/D provider, query-spec, consumer and samples passed; EF8/9 not run |
-| M5 Release readiness | Pending | Remote CI/tag/release gates and explicit authorization remain |
+| M5 Release readiness | Pending tag/publish only | Branch CI passed; tag-run consumer, publish and explicit authorization remain |
 
 ## 2. Release Gates and Remaining Work
 
 | Gate / task | State | What remains and done condition |
 | --- | --- | --- |
-| CI-01 / PKG-05 — remote CI | Not run remotely | Workflow `.github/workflows/ci-cd.yml` is written and locally YAML/prerelease validated; push/PR must pass the Windows/Linux matrix and package checks. No push has been performed. |
-| PKG-02 / PKG-03 — Linux test evidence | Windows local only | Offline and query-spec results below are from Windows; Linux CI must produce the matching branch evidence. |
-| TST-04 / PKG-04 — tag package consumer | Local pass; tag run pending | Local isolated offline/live consumers pass; the tag workflow must run the consumer against the exact packed artifact. |
-| REL-02 / PKG-09 — release execution | Not started | Commit the working tree, choose the new package version (current source is still `10.0.0`), verify package ID/license/README/symbols/OIDC, pass tag CI, then tag/publish only with explicit authorization. |
-| EF8/EF9 branches | Not started | Separate branches must port feature groups and rerun offline/live/package gates; not part of EF10 local closure. |
+| CI-01 / PKG-05 — remote CI | Passed | GitHub Actions run `51297632920` on push to `efcore/10.0` @ `774771c`: `verify` jobs on `windows-latest` and `ubuntu-latest` both succeeded (Release tests, pack and isolated package verification); `publish` skipped because the run was not a tag. |
+| PKG-02 / PKG-03 — Linux test evidence | Passed | Linux and Windows CI run the Release default solution and package checks. Live and query-spec acceptance remains local Windows evidence as recorded below. |
+| TST-04 / PKG-04 — tag package consumer | Local and push-CI pass; tag run pending | Local isolated offline/live consumers pass and the push CI ran the isolated consumer against the packed artifact; the tag workflow must still run the consumer against the exact tagged artifact. |
+| REL-02 / PKG-09 — release execution | Not started | Current source version `10.0.0` is not published on NuGet. Confirm the release version and NuGet Trusted Publishing (OIDC, `NuGet/login@v1`, user `virtual`), push tag `v10.0.0` only with explicit authorization, and let tag CI run the tag consumer and publish job. |
+| EF8/EF9 branches | Not started | Separate branches must port feature groups and rerun offline/live/package gates; EF9 is the next increment and not part of EF10 closure. |
 
 ### Immediate release order
 
-1. Commit the working tree; decide the release version and update the package version if it
-   is not `10.0.0`.
-2. Rerun the default solution and package verification, then push/PR for remote CI.
-3. Confirm Linux CI and the tag-run `PackageConsumer` pass on the exact release commit.
-4. Verify package identity/licenses/OIDC and create the tag/publish only after explicit
-   authorization. Current work was not pushed, tagged or published.
+1. Confirm the release version: current source is `10.0.0` and that package is not on
+   NuGet. Update version references if a different version is chosen.
+2. Push the documentation commit and confirm branch CI on that commit (the current
+   `774771c` already passed Windows/Linux CI; this documentation commit is local until
+   pushed).
+3. Confirm NuGet Trusted Publishing/OIDC is configured for `cocosip/efcore.opengauss`
+   with the workflow's `NuGet/login@v1` user `virtual`.
+4. Create and push tag `v10.0.0` only after explicit authorization; tag CI must pass the
+   tag-run `PackageConsumer`, upload the package and run the protected `publish` job.
+5. Verify the published package matches the verified artifact, then record PKG-04/PKG-09
+   closure. No tag has been created and no package has been published.
 
 ## 3. Ordered Gaps Closed in This Increment
 
@@ -123,15 +132,32 @@ the [design baseline](efcore-opengauss-design.md).
 - **Documentation cleanup:** the obsolete connector-issues document was removed; README,
   package guide, design, inventory and this progress record were consolidated, with missing
   capabilities and release gaps stated in one place.
+- **EF10 deferred-capability decision rechecked (2026-12-24):** no maintained official
+  openGauss EF Core 10 provider exists (`OpenGauss.EntityFrameworkCore.*` and
+  `github.com/opengauss/efcore.pg` return 404; the only openGauss EF package on NuGet is
+  third-party `Ericc.EntityFrameworkCore.OpenGauss` 2.0.0 for `net6.0`/EF Core 6.0.22).
+  EF Core 10 references are PostgreSQL-only `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4
+  (multiranges, NetTopologySuite PostGIS plugin 10.0.4 and NodaTime plugin 10.0.4) and
+  `HuaweiCloud.EntityFrameworkCore.GaussDB` 0.0.1 for `net10.0`/EF Core 10.0.0, whose
+  source contains GaussDB multirange, NetTopologySuite and NodaTime mappings but targets
+  GaussDB and its own driver, with no EF10 plugin packages on NuGet. On the fixed openGauss
+  7.0.0 server multiranges and PostGIS are absent, EF NativeAOT/precompiled queries remain
+  experimental, and Connector trimming/AOT is not a target. Deferred items therefore stay
+  out of EF10 scope; no provider or Connector change is requested.
+- **NodaTime non-UTC offset boundary confirmed (2026-12-24):** `timestamptz` stores a UTC
+  instant, and the provider normalizes non-UTC `OffsetDateTime`/`ZonedDateTime` values to
+  UTC before the Connector boundary. The Connector plugin's UTC-only parameter contract
+  matches Npgsql 10.0.4's NodaTime converters, which also reject non-zero offsets for
+  `timestamptz`, so this is neither a provider gap nor a Connector change request.
 
-## 4. Current Evidence (EF10, 2026-12-23)
+## 4. Current Evidence (EF10, 2026-12-23, rechecked 2026-12-24)
 
 Commands run on the local Windows acceptance environment. Raw logs are under ignored
 `artifacts/evidence/`; connection strings and credentials are not stored in tracked files.
 
 | Scope | Command / trigger | Result | Evidence log |
 | --- | --- | --- | --- |
-| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 849 passed / 0 failed / 2 skipped (unit 219, functional 17, specification 613/2) | `offline-solution-test-023-final.log` |
+| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false` | 849 passed / 0 failed / 2 skipped (unit 219, functional 17, specification 613/2); rerun 2026-12-24 on Windows/.NET SDK 10.0.403: 849 passed / 0 failed / 2 skipped | `offline-solution-test-023-final.log`, `offline-solution-test-verify.log` |
 | Official query specs | `OPENGAUSS_TEST_COMPAT_MODE=<m>` and `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING=<authorized>`; `dotnet test tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/... -c Release --nologo -v:minimal` | 398 passed / 9 skipped / 0 failed per mode across all families; all JSON tests enabled/passing; `byte[][]` stays native `bytea[]` | `queryspec-{pg,a,b,c,d}-newfeatures.log` |
 | Live provider matrix | `OPENGAUSS_RUN_LIVE_TESTS=1`, `OPENGAUSS_TEST_CONNECTION_STRING`, `OPENGAUSS_TEST_COMPAT_MODE`; `dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/... -c Release` | PG 224 passed / 0 failed / 0 skipped (optional permission/delete/create fixtures included); A/B/C/D 210 passed / 0 failed / 2 skipped; new features: `LIVE_AUTO_PROVISION_OK`, `LIVE_BULKCOPY_OK`, `LIVE_JAGGED_OK`, `LIVE_USERTYPES_OK`, `LIVE_STOREDPROCEDURE_OK ... scaffoldRoutines=1` | `live-{pg,a,b,c,d}-newfeatures.log` |
 | Pack | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo -v:minimal` | `Sharp.OpenGauss.EntityFrameworkCore.10.0.0.nupkg` 89819 bytes; `.snupkg` 33395 bytes | `pack-023-newfeatures.log` |
@@ -139,7 +165,8 @@ Commands run on the local Windows acceptance environment. Raw logs are under ign
 | Live package consumer | Packed consumer with `OPENGAUSS_CONSUMER_LIVE=1`, dedicated mode databases | Pass 5/5 modes: `live=live-crud-transaction-migration-ok` | `package-consumer-live-{pg,a,b,c,d}-023.log` |
 | Isolated CLI | Packed feed + `dotnet ef` 10.0.15 in PG/A/B/C/D | Migrations add/script/update/rollback/scaffold pass; scaffold builds 0 warnings/0 errors | `ef022-*` logs |
 | Samples | `OpenGaussProviderFeatureProbe --mode all`; `Run-Migrations.ps1 -Mode All` | Feature probe 60 passed / 0 failed; migration sample PASS in all five modes | `sample-probe-022.log`, `sample-migrations-022.log` |
-| Local CI validation | YAML parse and prerelease pack/verify with expected version/revision | Prerelease pack and isolated consumer pass; remote CI not run | `ci-pack-prerelease-022.log`, `ci-verify-prerelease-022.log` |
+| Remote CI | GitHub Actions run `51297632920` on push `efcore/10.0` @ `774771c`; `.github/workflows/ci-cd.yml` | `verify` on `windows-latest` and `ubuntu-latest` both success: Release tests, pack + `Verify-Package.ps1 -RunConsumer`; `publish` skipped because the ref is not a tag | `ci-github-run-51297632920.log` |
+| Local CI validation (pre-remote) | YAML parse and prerelease pack/verify with expected version/revision | Prerelease pack and isolated consumer pass; superseded by the remote CI row above | `ci-pack-prerelease-022.log`, `ci-verify-prerelease-022.log` |
 | Cleanup | DBA query/drop of temporary fixtures after runs | Zero `eflive_*`/`efq_*` databases remained; zero `efq_%` schemas in `appdb*` | `cleanup-022-final.log` |
 
 ### Query-spec skip profile (9 per mode)
@@ -166,8 +193,9 @@ not passes:
   NuGet and is now a provider runtime dependency used only when `UseNodaTime()` is enabled.
   The Connector plugin accepts only UTC-offset `OffsetDateTime`/`ZonedDateTime` parameters
   for timestamptz; the provider normalizes them to UTC before the Connector boundary, so
-  this is not a provider blocker. A Connector-side usability improvement to accept nonzero
-  offsets directly is optional and would not change the provider contract.
+  this is not a provider blocker. No Connector change is requested: the UTC-only contract
+  matches Npgsql 10.0.4's NodaTime converters, and direct ADO.NET callers should normalize
+  offsets to UTC as documented.
 - **Future extension packages:** confirm `OpenGaussConnector.NetTopologySuite` and
   `OpenGaussConnector.Json.NET` 0.2.2 availability before integrating PostGIS/Json.NET;
   they are not provider dependencies today.

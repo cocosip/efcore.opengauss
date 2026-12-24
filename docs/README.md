@@ -18,9 +18,12 @@ scope and the explicit "not implemented yet" list.
   modes PG/A/B/C/D in one provider, `OpenGaussConnector` exact `[0.2.2]`.
 - **Local verification:** 849 offline tests passed (2 skips), official query specs
   398 passed / 9 skipped / 0 failed per mode, live provider suite PG 224 passed,
-  A/B/C/D 210 passed / 2 skipped, plus package, CLI and sample checks.
-- **Feature state:** 64 Verified, 4 Implemented awaiting remote CI/tag evidence, 1 Not
-  started (release execution). EF Core 8/9 branches are reserved and not started.
+  A/B/C/D 210 passed / 2 skipped, plus package, CLI and sample checks. Remote GitHub
+  Actions run `51297632920` passed on `windows-latest` and `ubuntu-latest` for commit
+  `774771c`.
+- **Feature state:** 67 Verified, 1 Implemented awaiting the tag-run consumer (PKG-04),
+  1 Not started (PKG-09 release execution). EF Core 8/9 branches are reserved and not
+  started; EF Core 9 is the next increment.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT (deferred at user
@@ -28,9 +31,10 @@ scope and the explicit "not implemented yet" list.
   compatibility modes outside the fixed scope remain deferred. EF10 includes JSON-backed
   jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
   scaffolder extension, EF bulk copy and automatic database/schema creation.
-- **What is left before release:** commit the working tree, choose the new package version,
-  obtain remote Linux/CI evidence, run the tag consumer and get explicit authorization for
-  push/tag/publish. See the [release gates](efcore-opengauss-development-progress.md).
+- **What is left before release:** push this documentation commit and confirm branch CI,
+  confirm the package version (`10.0.0` is not yet on NuGet) and NuGet Trusted
+  Publishing/OIDC, then run the tag consumer and publish only with explicit
+  authorization. See the [release gates](efcore-opengauss-development-progress.md).
 
 ## Document ownership
 
