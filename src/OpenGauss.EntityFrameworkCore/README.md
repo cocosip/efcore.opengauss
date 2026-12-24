@@ -1,9 +1,20 @@
 # Sharp.OpenGauss.EntityFrameworkCore
 
+[![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/9.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
+[![NuGet](https://img.shields.io/badge/nuget-v9.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/9.0.0)
+[![NuGet downloads](https://img.shields.io/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/cocosip/efcore.opengauss/blob/efcore/9.0/LICENSE)
+
 Entity Framework Core 9 provider for openGauss 7.0.0 LTS single-node deployments across
 the **PG, A, B, C and D** compatibility modes exposed by `OpenGaussConnector`. One package
 and one branch support every mode; there are no per-mode packages or branches. **Release
 version: `9.0.0` (`net9.0`, EF Core `[9.0.0, 10.0.0)`).**
+
+## Packages
+
+| Package | Version | Purpose |
+| --- | --- | --- |
+| `Sharp.OpenGauss.EntityFrameworkCore` | [![NuGet](https://img.shields.io/badge/nuget-v9.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/9.0.0) | EF Core 9 provider for openGauss PG/A/B/C/D. |
 
 ## Install
 
