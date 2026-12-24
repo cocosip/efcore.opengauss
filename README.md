@@ -1,7 +1,7 @@
 # openGauss Entity Framework Core provider
 
 [![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/10.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
-[![NuGet](https://img.shields.io/nuget/v/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
+[![NuGet](https://img.shields.io/badge/nuget-v10.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/10.0.0)
 [![NuGet downloads](https://img.shields.io/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
 [![OpenGaussConnector](https://img.shields.io/nuget/v/OpenGaussConnector.svg?label=OpenGaussConnector)](https://www.nuget.org/packages/OpenGaussConnector/)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
@@ -57,7 +57,7 @@ outside this increment.** See
 
 | Package | Version | Purpose |
 | --- | --- | --- |
-| `Sharp.OpenGauss.EntityFrameworkCore` | [![NuGet](https://img.shields.io/nuget/v/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/) | EF Core provider for openGauss PG/A/B/C/D. |
+| `Sharp.OpenGauss.EntityFrameworkCore` | [![NuGet](https://img.shields.io/badge/nuget-v10.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/10.0.0) | EF Core provider for openGauss PG/A/B/C/D. |
 | `OpenGaussConnector` | [![NuGet](https://img.shields.io/nuget/v/OpenGaussConnector.svg)](https://www.nuget.org/packages/OpenGaussConnector/) | ADO.NET connector dependency (pinned exact `[0.2.2]`). |
 | `OpenGaussConnector.NodaTime` | [![NuGet](https://img.shields.io/nuget/v/OpenGaussConnector.NodaTime.svg)](https://www.nuget.org/packages/OpenGaussConnector.NodaTime/) | NodaTime type plugin dependency (pinned exact `[0.2.2]`). |
 
