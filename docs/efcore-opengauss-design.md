@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Status | Design baseline v1.5 (EF Core 9 ported and offline-verified; EF9 live/CI pending; EF10 implemented on its branch; EF8 not started) |
+| Status | Design baseline v1.5 (EF Core 9 ported and live-verified in PG/A/B/C/D; EF9 remote CI/release pending; EF10 implemented on its branch; EF8 not started) |
 | Date | 2026-12-24 |
 | Goal | EF Core providers for openGauss 7.0.0 LTS across PG/A/B/C/D compatibility modes in one provider per EF major, built on public `OpenGaussConnector` APIs |
 | Scope/status | [Feature inventory](efcore-opengauss-feature-inventory.md) owns features, evidence and deferred capabilities |
@@ -176,7 +176,7 @@ the default solution so default CI needs no database or newly packed package.
 | EF Core | Branch | Package line | TFM / C# | EF dependency | Connector | State |
 | --- | --- | --- | --- | --- | --- | --- |
 | 10 | `efcore/10.0` | `10.y.z` (current `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | `[0.2.2]` | Implemented; local and Windows/Linux CI verified; tag/publish pending |
-| 9 | `efcore/9.0` | `9.y.z` (current `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Implemented; offline tests/package/CLI generation/sample dry-run pass; EF9 live and remote CI pending |
+| 9 | `efcore/9.0` | `9.y.z` (current `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | `[0.2.2]` | Implemented; offline + live PG/A/B/C/D provider/query-spec/package/CLI/samples verified; remote CI and release pending |
 | 8 | `efcore/8.0` | `8.y.z` when implemented | `net8.0` / 12.0 planned | `[8.0.0, 9.0.0)` | `[0.2.2]` planned | Not started; branch reserved |
 
 `master` is the documentation/shared-policy baseline; `dev` is reserved for the next EF
@@ -429,7 +429,7 @@ results are in the [progress document](efcore-opengauss-development-progress.md)
 | Risk / open item | Impact | Closure |
 | --- | --- | --- |
 | Connector is a `0.x` preview line and may change public APIs | Restore/behavior drift | Exact pin `[0.2.2]`; any upgrade is explicit, reruns all gates and updates the pin everywhere |
-| EF Core 9 live/query/CLI acceptance and EF9 remote CI are pending; EF Core 8 branch is not started | Repository-wide three-branch goal incomplete; EF9 cannot claim release readiness | Run the EF9 live matrix/query specs/CLI/live consumer in an authorized environment, push `efcore/9.0` and confirm Windows/Linux CI; then port EF8 feature groups with its own gates; never reuse EF10 evidence |
+| EF Core 9 live/query/CLI/sample acceptance passed on Windows; EF9 remote CI and Linux proof are pending; EF Core 8 branch is not started | Repository-wide three-branch goal incomplete; EF9 cannot claim release readiness | Push `efcore/9.0` with explicit authorization, confirm Windows/Linux CI and Linux live evidence; then port EF8 feature groups with its own gates; never reuse EF10 evidence |
 | EF Core 10 tag workflow and package publication are pending; EF9 release is later; NuGet Trusted Publishing (OIDC) not verified | Cannot claim release readiness | Confirm Trusted Publishing for `cocosip/efcore.opengauss` (`NuGet/login@v1`, user `virtual`), push `v10.0.0` or `v9.0.0` only with explicit authorization on the matching branch, verify tag-run consumer and published artifact |
 | Fixed single-node acceptance environment; HA/distributed/other versions untested | Support claims must stay bounded | Keep environment/mode matrix in inventory; require separate design/evidence before broadening |
 | Provider/public Connector type surface lacks some PostgreSQL types (rectangular rank-3+ arrays, multiranges, PostGIS, etc.) | Advertised parity would be false | Keep the deferred backlog explicit; implement as separate increments with acceptance criteria |

@@ -1,5 +1,6 @@
 #pragma warning disable EF1003
 using System;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +58,47 @@ public sealed class AdHocQueryFiltersQueryTests
     : AdHocQueryFiltersQueryRelationalTestBase
 {
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
+
+    public override async Task GroupJoin_SelectMany_gets_flattened()
+    {
+        if (QuerySpecificationEnvironment.Mode != OpenGaussConnector.OpenGaussCompatibilityMode.A)
+        {
+            await base.GroupJoin_SelectMany_gets_flattened();
+            return;
+        }
+
+        // A mode maps the empty string to NULL, so the official expected "" default for the
+        // unmatched left-join row cannot be produced; assert the A-mode NULL result instead.
+        var contextFactory = await InitializeAsync<Context19708>(seed: c => c.SeedAsync());
+        using (var context = contextFactory.CreateContext())
+        {
+            var query = context.CustomerFilters.ToList();
+        }
+
+        using (var context = contextFactory.CreateContext())
+        {
+            var query = context.Set<Context19708.CustomerView19708>().ToList();
+            Assert.Collection(
+                query,
+                t => AssertCustomerView(t, 1, "First", 1, "FirstChild"),
+                t => AssertCustomerView(t, 2, "Second", 2, "SecondChild1"),
+                t => AssertCustomerView(t, 2, "Second", 3, "SecondChild2"),
+                t => AssertCustomerView(t, 3, "Third", null, null));
+        }
+
+        static void AssertCustomerView(
+            Context19708.CustomerView19708 actual,
+            int id,
+            string name,
+            int? customerMembershipId,
+            string? customerMembershipName)
+        {
+            Assert.Equal(id, actual.Id);
+            Assert.Equal(name, actual.Name);
+            Assert.Equal(customerMembershipId, actual.CustomerMembershipId);
+            Assert.Equal(customerMembershipName, actual.CustomerMembershipName);
+        }
+    }
 }
 
 public sealed class AdHocNavigationsQueryTests

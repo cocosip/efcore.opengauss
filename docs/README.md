@@ -16,14 +16,16 @@ scope and the explicit "not implemented yet" list.
 
 - **Scope:** `efcore/9.0`, `net9.0` (`LangVersion` 13.0), openGauss 7.0.0 LTS single-node,
   compatibility modes PG/A/B/C/D in one provider, `OpenGaussConnector` exact `[0.2.2]`.
-- **Local verification (offline only so far):** 849 offline tests passed (2 skips: unit
-  219, functional 17, specification 613/2); packed `Sharp.OpenGauss.EntityFrameworkCore.9.0.0`
-  with a `lib/net9.0` asset and EF Core `[9.0.0, 10.0.0)` passed package shape and isolated
-  offline consumer in PG/A/B/C/D; `dotnet-ef` 9.0.0 generated migrations/SQL offline in all
-  five modes; feature-probe dry run passed 60/60 scenarios. **EF9 live provider, query-spec,
-  live package/CLI and sample runs have not been executed yet.**
-- **Feature state:** 3 Verified (DES-03, PKG-01, PKG-08), 65 Implemented awaiting EF9
-  live/query/CLI/CI evidence, 1 Not started (PKG-09 release execution).
+- **Local and live verification (2026-12-24, openGauss 7.0.0 LTS):** 849 offline tests
+  passed (2 skips: unit 219, functional 17, specification 613/2); packed
+  `Sharp.OpenGauss.EntityFrameworkCore.9.0.0` (`lib/net9.0`, EF Core `[9.0.0, 10.0.0)`)
+  passed package shape/isolated consumer offline and live (PG/A/B/C/D); live provider
+  matrix PG 217 passed/1 skipped and A/B/C/D 210 passed/2 skipped; official query-spec
+  363 passed/8 skipped/0 failed per mode; `dotnet-ef` 9.0.0 live update/rollback/scaffold
+  compile passed in all modes; live migration sample PASS and feature probe 60/60.
+- **Feature state:** **64 Verified, 4 Implemented, 1 Not started** — PKG-02/PKG-03 await
+  Linux remote CI, PKG-04 awaits the tag-run consumer, PKG-05 awaits remote CI; PKG-09 is
+  release execution.
 - **Not a full-parity claim:** the supported feature list and explicit missing-capability
   decisions are in the [feature inventory](efcore-opengauss-feature-inventory.md). In
   particular, rectangular rank-3+ arrays, multiranges, PostGIS, precompiled/AOT/trimming
@@ -31,12 +33,12 @@ scope and the explicit "not implemented yet" list.
   compatibility modes outside the fixed scope remain deferred. EF9 includes JSON-backed
   jagged arrays, native enum/composite/domain mappings, a stored-procedure/function
   scaffolder extension, EF bulk copy and automatic database/schema creation.
-- **What is left before release:** run EF9 live/query/CLI/sample acceptance in an
-  authorized environment, fix any EF9-specific issues, push the branch and confirm the
-  Windows/Linux remote CI, then confirm version/Trusted Publishing and run the authorized
-  tag/publish workflow. EF Core 10 on `efcore/10.0` is complete with local and remote CI
-  passed on `774771c`; its separate tag/publish execution remains pending. EF Core 8 is not
-  started. See [development progress](efcore-opengauss-development-progress.md).
+- **What is left before release:** push `efcore/9.0` (explicit authorization) and confirm
+  the Windows/Linux remote CI and Linux-side evidence; then confirm version/Trusted
+  Publishing/OIDC and run the authorized tag/publish workflow, including the tag-run
+  consumer. EF Core 10 on `efcore/10.0` passed local and remote CI on `774771c`; its
+  separate tag/publish execution remains pending. EF Core 8 is not started. See
+  [development progress](efcore-opengauss-development-progress.md).
 
 ## Document ownership
 

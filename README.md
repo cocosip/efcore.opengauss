@@ -8,18 +8,18 @@ version branch, with mode-aware SQL, type mappings, migrations and reverse engin
 ## Release status
 
 EF Core 9 on `efcore/9.0` is ported from the EF Core 10 provider design to `net9.0`
-against openGauss 7.0.0 LTS with `OpenGaussConnector` 0.2.2. Current EF9 results are
-**offline only**: 849 offline tests passed / 2 skipped, the packed `9.0.0` artifact and
-isolated offline consumer pass in PG/A/B/C/D, `dotnet-ef` 9.0.0 migration generation passes
-offline in all modes, and the feature-probe dry run passes 60/60 scenarios. **EF9 live
-provider, query-spec, live package/CLI and sample runs are still pending an authorized
-environment; EF10 live evidence is not reused.**
+against openGauss 7.0.0 LTS with `OpenGaussConnector` 0.2.2. EF9 results on 2026-12-24
+include **live openGauss PG/A/B/C/D acceptance**: live provider matrix PG 217 passed /
+1 skipped and A/B/C/D 210 passed / 2 skipped, official query-spec **363 passed / 8 skipped
+/ 0 failed per mode**, packed isolated consumer live in all modes, `dotnet-ef` 9.0.0 live
+update/rollback and scaffold-compile in all modes, live migration sample PASS and feature
+probe 60/60, plus **849 offline tests passed / 2 skipped**.
 
 This is a first-release scope claim, not "all of EF Core" or "all openGauss
 capabilities". The [feature inventory](docs/efcore-opengauss-feature-inventory.md)
-records **3 Verified / 65 Implemented / 1 Not started** features; verified items are
-DES-03, PKG-01 and PKG-08, while the rest await EF9 live, query, CLI or remote CI
-evidence and PKG-09 is release execution. EF Core 9 includes JSON-backed jagged arrays
+records **64 Verified / 4 Implemented / 1 Not started** features; PKG-02/PKG-03 await
+Linux remote CI, PKG-04 awaits the tag-run consumer, PKG-05 awaits remote CI and PKG-09 is
+release execution. EF Core 9 includes JSON-backed jagged arrays
 (`T[][]`), native enum/composite/domain mappings, a stored-procedure/function scaffolder
 extension, EF bulk copy over Connector binary COPY and automatic database/schema creation
 in `EnsureCreated`. **Multiranges, PostGIS, precompiled/AOT, EF multiplexing, distributed
@@ -40,7 +40,7 @@ dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 9.0.0
 | EF Core major | Package version | Target framework | EF Core dependency | Branch state |
 | --- | --- | --- | --- | --- |
 | 10 | 10.0.0 | `net10.0` | `[10.0.0, 11.0.0)` | `efcore/10.0` — implemented; local and Windows/Linux CI passed; release pending |
-| 9 | 9.0.0 (current source) | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; offline verified; EF9 live/CI and release pending |
+| 9 | 9.0.0 (current source) | `net9.0` | `[9.0.0, 10.0.0)` | `efcore/9.0` — implemented; offline and live PG/A/B/C/D verified; remote CI and release pending |
 | 8 | not started | `net8.0` planned | `[8.0.0, 9.0.0)` planned | `efcore/8.0` — reserved; no package or support claim |
 
 `OpenGaussConnector` is pinned to exact `[0.2.2]` on `efcore/9.0` (and on the other EF

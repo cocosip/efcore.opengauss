@@ -167,23 +167,24 @@ dotnet ef dbcontext scaffold "<connection string>" OpenGauss.EntityFrameworkCore
 ```
 
 Generated migration code configures `UseOpenGauss` with the resolved mode. Offline
-`dotnet ef` 9.0.0 migration `add`/`script` generation and compilation were verified in
-PG/A/B/C/D with the packed provider 9.0.0 and Connector 0.2.2; live `database update`,
-rollback and `dbcontext scaffold` verification on EF9 is still pending an authorized
-environment. Scaffolding emits warnings and skips unsupported store types rather than
-inventing CLR mappings. EnsureCreated can create missing schemas and databases; migrations
-themselves do not create schemas automatically.
+`dotnet ef` 9.0.0 migration `add`/`script` generation and compilation, plus live
+`database update`/rollback and `dbcontext scaffold` compilation were verified in
+PG/A/B/C/D with the packed provider 9.0.0 and Connector 0.2.2. Scaffolding emits warnings
+and skips unsupported store types rather than inventing CLR mappings. EnsureCreated can
+create missing schemas and databases; migrations themselves do not create schemas
+automatically.
 
 ## Verification
 
-The current EF9 local evidence is recorded in the
+The current EF9 evidence is recorded in the
 [progress document](../../docs/efcore-opengauss-development-progress.md): offline solution
-849 passed / 2 skipped, package shape and isolated offline consumer pass in PG/A/B/C/D,
-offline migration generation (`dotnet-ef` 9.0.0, generate-only) passes in PG/A/B/C/D, and
-the feature-probe dry run passes 60/60 scenarios. EF9 live provider, query-spec, live
-package/CLI and sample acceptance, plus remote CI, remain pending an authorized environment
-and push. EF Core 10's separate local and remote CI evidence on `efcore/10.0` does not
-replace EF9 acceptance.
+849 passed / 2 skipped; live provider matrix on openGauss 7.0.0 LTS PG 217 passed / 1
+skipped and A/B/C/D 210 passed / 2 skipped; official query-spec 363 passed / 8 skipped /
+0 failed per mode; packed isolated consumer live in PG/A/B/C/D; `dotnet-ef` 9.0.0 live
+update/rollback/scaffold-compile in PG/A/B/C/D; live migration sample PASS and feature
+probe 60/60. EF9 remote CI/Linux evidence, tag-run consumer and NuGet publication remain
+pending push and explicit authorization. EF Core 10's separate evidence on `efcore/10.0`
+does not replace EF9 acceptance.
 
 For architecture, branch rules, feature IDs and the release checklist see the
 [documentation index](../../docs/README.md), [design](../../docs/efcore-opengauss-design.md),
