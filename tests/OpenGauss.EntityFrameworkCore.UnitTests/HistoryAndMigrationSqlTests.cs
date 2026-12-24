@@ -40,10 +40,10 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
             Assert.Contains("END $EF$", history.GetEndIfScript(), StringComparison.Ordinal);
             Assert.Contains("IF EXISTS(SELECT 1 FROM", history.GetBeginIfExistsScript(migrationId), StringComparison.Ordinal);
 
-            var insert = history.GetInsertScript(new HistoryRow(migrationId, "10.0.0"));
+            var insert = history.GetInsertScript(new HistoryRow(migrationId, "9.0.0"));
             Assert.Contains($"INSERT INTO {table}", insert, StringComparison.Ordinal);
             Assert.Contains("'20261221_01''quoted'", insert, StringComparison.Ordinal);
-            Assert.Contains("'10.0.0'", insert, StringComparison.Ordinal);
+            Assert.Contains("'9.0.0'", insert, StringComparison.Ordinal);
             var delete = history.GetDeleteScript(migrationId);
             Assert.Contains($"DELETE FROM {table}", delete, StringComparison.Ordinal);
             Assert.Contains("'20261221_01''quoted'", delete, StringComparison.Ordinal);

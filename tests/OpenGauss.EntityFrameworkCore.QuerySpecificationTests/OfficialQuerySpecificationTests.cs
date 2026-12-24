@@ -188,7 +188,7 @@ public sealed class OwnedEntityQueryTests
         => base.AddOptions(builder)
             .ConfigureWarnings(warnings => warnings.Log(RelationalEventId.MultipleCollectionIncludeWarning));
 
-    [Theory(Skip = "The EF 10.0.0 official collection projection orders owned rows only by the principal key; openGauss returns the tied rows in a different order.")]
+    [Theory(Skip = "The EF 9.0.0 official collection projection orders owned rows only by the principal key; openGauss returns the tied rows in a different order.")]
     [InlineData(false)]
     [InlineData(true)]
     public override Task Projecting_correlated_collection_property_for_owned_entity(bool async)
