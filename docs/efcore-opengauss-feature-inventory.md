@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Status | This branch (`efcore/8.0`): release `8.0.0` published on NuGet; **68 of 69 features Verified**, with MIG-07 not applicable on EF8. EF10 (`10.0.0`) and EF9 (`9.0.0`) are evaluated independently on their branches. |
-| Date | 2026-12-24 |
+| Status | This branch (`efcore/8.0`): release `8.0.1` prepared (`8.0.0` published on NuGet); **68 of 69 features Verified**, with MIG-07 not applicable on EF8. EF10 (`10.0.1`) and EF9 (`9.0.1`) are evaluated independently on their branches. |
+| Date | 2026-12-30 |
 | Design | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Progress | [efcore.opengauss Development Progress](efcore-opengauss-development-progress.md) |
 

@@ -1,7 +1,7 @@
 # openGauss Entity Framework Core provider
 
 [![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/8.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
-[![NuGet](https://img.shields.io/badge/nuget-v8.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/8.0.0)
+[![NuGet](https://img.shields.io/badge/nuget-v8.0.1-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/8.0.1)
 [![NuGet downloads](https://img.shields.io/badge/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -14,9 +14,9 @@ mode-aware SQL, type mappings, migrations and reverse engineering.
 
 | EF Core | Branch | Package version | Target | EF Core dependency | Status |
 | --- | --- | --- | --- | --- | --- |
-| 10 | `efcore/10.0` | `10.0.0` | `net10.0` | `[10.0.0, 11.0.0)` | Released on NuGet |
-| 9 | `efcore/9.0` | `9.0.0` | `net9.0` | `[9.0.0, 10.0.0)` | Released on NuGet |
-| 8 | `efcore/8.0` (this branch) | `8.0.0` | `net8.0` | `[8.0.0, 9.0.0)` | Released on NuGet |
+| 10 | `efcore/10.0` | `10.0.1` | `net10.0` | `[10.0.0, 11.0.0)` | Prepared for release (`10.0.0` published) |
+| 9 | `efcore/9.0` | `9.0.1` | `net9.0` | `[9.0.0, 10.0.0)` | Prepared for release (`9.0.0` published) |
+| 8 | `efcore/8.0` (this branch) | `8.0.1` | `net8.0` | `[8.0.0, 9.0.0)` | Prepared for release (`8.0.0` published) |
 
 - EF Core 8, 9 and 10 are separate long-lived branches with independent source, tests and
   acceptance evidence; binaries are not shared across majors. `dev` is reserved for the
@@ -29,11 +29,15 @@ mode-aware SQL, type mappings, migrations and reverse engineering.
 - `OpenGaussConnector` versions are managed centrally in
   [Directory.Packages.props](Directory.Packages.props); the provider uses only its public
   API.
+- `10.0.1` / `9.0.1` / `8.0.1` are maintenance releases that refresh the centrally managed
+  Connector dependency and migrate unit/functional tests to `xunit.v3` with
+  Microsoft.Testing.Platform; official EF relational specification suites remain on
+  VSTest. Public provider APIs and EF Core dependency ranges are unchanged.
 
 ## Install
 
 ```shell
-dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 8.0.0
+dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 8.0.1
 ```
 
 Install the provider matching your EF Core major. Use the branch/version table above to
@@ -168,7 +172,7 @@ dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal
 dotnet vstest tests/OpenGauss.EntityFrameworkCore.SpecificationTests/bin/Release/net8.0/OpenGauss.EntityFrameworkCore.SpecificationTests.dll
 dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo
 ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 `
-  -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.8.0.0.nupkg -RunConsumer
+  -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.8.0.1.nupkg -RunConsumer
 ```
 
 The default solution is offline. Live provider tests are explicit opt-in:

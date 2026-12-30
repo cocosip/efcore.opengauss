@@ -15,8 +15,9 @@ and the explicit "not implemented yet" list.
 ## Current status
 
 - **Branch/package:** EF Core 8 on `efcore/8.0`, targeting `net8.0`, package
-  `Sharp.OpenGauss.EntityFrameworkCore` `8.0.0`, released on NuGet. EF Core 9 (`9.0.0`)
-  and 10 (`10.0.0`) are released independently on `efcore/9.0` and `efcore/10.0`.
+  `Sharp.OpenGauss.EntityFrameworkCore` `8.0.1`, prepared for release (`8.0.0` is
+  published on NuGet). EF Core 9 (`9.0.1`) and 10 (`10.0.1`) are prepared independently on
+  `efcore/9.0` and `efcore/10.0` (`9.0.0`/`10.0.0` published).
 - **Scope:** openGauss 7.0.0 LTS single-node, compatibility modes PG/A/B/C/D in one
   provider package per EF Core major. `OpenGaussConnector` package versions are managed
   centrally in [Directory.Packages.props](../Directory.Packages.props).
