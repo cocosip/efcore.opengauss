@@ -30,9 +30,9 @@ mode-aware SQL, type mappings, migrations and reverse engineering.
   [Directory.Packages.props](Directory.Packages.props); the provider uses only its public
   API.
 - `10.0.1` / `9.0.1` / `8.0.1` are maintenance releases that refresh the centrally managed
-  Connector dependency and migrate unit/functional tests to `xunit.v3` with
-  Microsoft.Testing.Platform; official EF relational specification suites remain on
-  VSTest. Public provider APIs and EF Core dependency ranges are unchanged.
+  Connector dependency and migrate all test projects to `xunit.v3` with
+  Microsoft.Testing.Platform, including adapters for the official EF relational
+  specification bases. Public provider APIs and EF Core dependency ranges are unchanged.
 
 ## Install
 
@@ -158,7 +158,6 @@ Build with a .NET SDK that supports the branch target framework (`net9.0` on thi
 ```powershell
 dotnet build OpenGauss.EntityFrameworkCore.slnx -c Release --nologo
 dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal
-dotnet vstest tests/OpenGauss.EntityFrameworkCore.SpecificationTests/bin/Release/net9.0/OpenGauss.EntityFrameworkCore.SpecificationTests.dll
 dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo
 ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 `
   -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.9.0.1.nupkg -RunConsumer
@@ -173,10 +172,10 @@ $env:OPENGAUSS_TEST_COMPAT_MODE = 'PG' # or A, B, C, D
 dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release
 ```
 
-`global.json` selects `Microsoft.Testing.Platform` for `dotnet test`. Provider-owned unit
-and functional tests use `xunit.v3`. The official EF relational specification packages
-still target xUnit 2, so those projects are built by the solution and run with
-`dotnet vstest` instead of the MTP `dotnet test` command.
+`global.json` selects `Microsoft.Testing.Platform` for `dotnet test`. All test projects use
+`xunit.v3`. The official EF relational specification bases still target xUnit 2; they are
+adapted through generated xUnit v3 partial test adapters and a legacy extern alias, so the
+default solution runs unit, functional and specification tests through `dotnet test`.
 
 The opt-in official query/store-backed specification suite reads its connection string
 from a mode-specific variable:
@@ -184,8 +183,7 @@ from a mode-specific variable:
 ```powershell
 $env:OPENGAUSS_TEST_COMPAT_MODE = 'PG'
 $env:OPENGAUSS_QUERY_SPEC_CONNECTION_STRING_PG = '<authorized connection>'
-dotnet build tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests.csproj -c Release --nologo
-dotnet vstest tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/bin/Release/net9.0/OpenGauss.EntityFrameworkCore.QuerySpecificationTests.dll
+dotnet test tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests.csproj -c Release --nologo
 ```
 
 Live tests create and remove only authorized objects; temporary databases/schemas must be
