@@ -234,7 +234,8 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
 
             var creator = context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalDatabaseCreator>();
             Assert.ThrowsAny<OpenGaussException>(() => creator.Create());
-            await Assert.ThrowsAnyAsync<OpenGaussException>(() => creator.CreateAsync());
+            await Assert.ThrowsAnyAsync<OpenGaussException>(
+                () => creator.CreateAsync(Xunit.TestContext.Current.CancellationToken));
         }
 
         private sealed class BadConnectionContext : DbContext

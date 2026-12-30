@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <AssemblyName>OpenGauss.EntityFrameworkCore.QuerySpecificationTests</AssemblyName>
@@ -12,7 +13,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="System.Security.Cryptography.Xml" />
     <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="YTest.MTP.XUnit2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj" />

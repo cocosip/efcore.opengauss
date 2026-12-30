@@ -69,7 +69,9 @@ namespace OpenGauss.EntityFrameworkCore.UnitTests
                     OutputKind.DynamicallyLinkedLibrary,
                     nullableContextOptions: NullableContextOptions.Disable));
             using var image = new MemoryStream();
-            var emitResult = compilation.Emit(image);
+            var emitResult = compilation.Emit(
+                image,
+                cancellationToken: Xunit.TestContext.Current.CancellationToken);
             Assert.True(
                 emitResult.Success,
                 string.Join(
