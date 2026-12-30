@@ -10,7 +10,7 @@ in the [design baseline](efcore-opengauss-design.md).
 | Branch / target / release version | `efcore/9.0` / `net9.0`, release `9.0.0` |
 | Acceptance environment | openGauss 7.0.0 LTS single-node, PG/A/B/C/D |
 | Package dependencies | Managed in [Directory.Build.props](../Directory.Build.props) and [Directory.Packages.props](../Directory.Packages.props) |
-| Last updated | 2026-12-24 |
+| Last updated | 2026-12-30 |
 
 ## 1. Current Status
 
@@ -20,6 +20,12 @@ in the [design baseline](efcore-opengauss-design.md).
   Publishing.
 - **Offline verification:** default solution **849 passed / 0 failed / 2 skipped** (unit
   219, functional 17, specification 613 passed / 2 skipped).
+- **Dependency refresh:** after upgrading the Connector package pins in
+  [Directory.Packages.props](../Directory.Packages.props), the Release build, default
+  solution tests, pack/package-shape with isolated offline consumer (5/5 modes), live
+  provider suite (PG full-fixture 224/0/0; A/B/C/D base 210/0/2) and per-mode query
+  specification suite (363/8/0) were re-run and passed on openGauss 7.0.0 LTS. No
+  provider source change was required.
 - **Live verification (openGauss 7.0.0 LTS, PG/A/B/C/D):**
   - Provider suite: full-fixture PG **217 passed / 0 failed / 1 skipped** (restricted
     permission fixture); A/B/C/D **210 passed / 0 failed / 2 skipped**. Base-fixture
@@ -57,6 +63,7 @@ capabilities in section 4 and the known limits below; there is no open release b
 | --- | --- | --- |
 | Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release -m:1 -nr:false` | 849 passed / 0 failed / 2 skipped |
 | Pack and package shape | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release` and `Verify-Package.ps1` | `lib/net9.0`; shape and isolated offline consumer pass in 5/5 modes |
+| Dependency refresh | Release build, offline gate, pack + isolated consumer, live provider PG/A/B/C/D and query specification per mode | Build 0/0; offline 849/0/2; package 5/5; live PG 224/0/0, A/B/C/D 210/0/2; query spec 363/8/0 per mode |
 | Live provider matrix | `OPENGAUSS_RUN_LIVE_TESTS=1` with mode-specific connection variables | PG 217/0/1 full-fixture; A/B/C/D 210/0/2; base fixture 210/0/2 per mode |
 | Official query specification | `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING_<MODE>` and `dotnet test` of `QuerySpecificationTests` | 363 passed / 8 skipped / 0 failed per mode |
 | CLI tooling | Isolated packed feed plus `dotnet ef` migrations add/script/update/rollback and scaffold | Pass in PG/A/B/C/D; generated models compile |
