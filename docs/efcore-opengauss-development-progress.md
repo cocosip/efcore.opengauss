@@ -22,8 +22,9 @@ in the [design baseline](efcore-opengauss-design.md).
   219, functional 17, specification 613 passed / 2 skipped).
 - **Test infrastructure:** `global.json` selects Microsoft.Testing.Platform. Unit and
   functional tests use `xunit.v3`; official EF relational specification packages still
-  depend on xUnit 2, so those projects run through `YTest.MTP.XUnit2`. The Release build
-  and default solution gate were re-run on MTP with the same counts.
+  depend on xUnit 2, so those projects stay on VSTest and run with `dotnet vstest`. The
+  Release build, MTP tests and VSTest specification tests were re-run with the same
+  counts.
 - **Dependency refresh:** after upgrading the Connector package pins in
   [Directory.Packages.props](../Directory.Packages.props), the Release build, default
   solution tests, pack/package-shape with isolated offline consumer (5/5 modes), live
@@ -65,7 +66,7 @@ capabilities in section 4 and the known limits below; there is no open release b
 
 | Scope | Command / trigger | Result |
 | --- | --- | --- |
-| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release` | 849 passed / 0 failed / 2 skipped |
+| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release` and `dotnet vstest` of `SpecificationTests` | 849 passed / 0 failed / 2 skipped |
 | Pack and package shape | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release` and `Verify-Package.ps1` | `lib/net10.0`; shape and isolated offline consumer pass in 5/5 modes |
 | Dependency refresh | Release build, offline gate, pack + isolated consumer, live provider PG/A/B/C/D and query specification per mode | Build 0/0; offline 849/0/2; package 5/5; live PG 224/0/0, A/B/C/D 210/0/2; query spec 398/9/0 per mode |
 | Live provider matrix | `OPENGAUSS_RUN_LIVE_TESTS=1` with mode-specific connection variables | PG 224/0/0 full-fixture; A/B/C/D 210/0/2; base fixture 210/0/2 per mode |
