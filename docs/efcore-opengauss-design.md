@@ -184,9 +184,9 @@ the default solution so default CI needs no database or newly packed package.
 
 | EF Core | Branch | Package line | TFM / C# | EF dependency | State |
 | --- | --- | --- | --- | --- | --- |
-| 10 | `efcore/10.0` | `10.y.z` (release `10.0.0`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | Released on NuGet |
-| 9 | `efcore/9.0` | `9.y.z` (release `9.0.0`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | Released on NuGet |
-| 8 | `efcore/8.0` | `8.y.z` (release `8.0.0`) | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | Released on NuGet |
+| 10 | `efcore/10.0` | `10.y.z` (release `10.0.1`) | `net10.0` / latest | `[10.0.0, 11.0.0)` | Prepared for release (`10.0.0` on NuGet) |
+| 9 | `efcore/9.0` | `9.y.z` (release `9.0.1`) | `net9.0` / 13.0 | `[9.0.0, 10.0.0)` | Prepared for release (`9.0.0` on NuGet) |
+| 8 | `efcore/8.0` | `8.y.z` (release `8.0.1`) | `net8.0` / 12.0 | `[8.0.0, 9.0.0)` | Prepared for release (`8.0.0` on NuGet) |
 
 Connector dependency versions are declared only in `Directory.Packages.props`. `master` is
 the documentation/shared-policy baseline; `dev` is reserved for the next EF major (11). A
