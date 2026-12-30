@@ -15,6 +15,10 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="[8.0.2,9.0.0)" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="[8.0.5,9.0.0)" />
     <PackageVersion Include="System.Text.Json" Version="[8.0.6,9.0.0)" />
+    <!-- The EF Core 8 specification package still depends on xUnit v2. Pin those
+         compatibility assemblies above the vulnerable 2.4.2/NETStandard.Library graph. -->
+    <PackageVersion Include="xunit.assert" Version="2.9.3" />
+    <PackageVersion Include="xunit.core" Version="2.9.3" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 </Project>
