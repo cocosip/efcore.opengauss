@@ -7,7 +7,7 @@ using OpenGauss.EntityFrameworkCore.Internal;
 
 namespace OpenGauss.EntityFrameworkCore.SpecificationTests
 {
-    public sealed class ServiceCollectionSpecTests : EntityFrameworkServiceCollectionExtensionsTestBase
+    public sealed partial class ServiceCollectionSpecTests : EntityFrameworkServiceCollectionExtensionsTestBase
     {
         public ServiceCollectionSpecTests()
             : base(new OpenGaussTestHelpers())

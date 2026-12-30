@@ -10,7 +10,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
         public override TestHelpers TestHelpers => new OpenGaussTestHelpers();
     }
 
-    public sealed class RelationalModelBuilderSpecTests
+    public sealed partial class RelationalModelBuilderSpecTests
         : RelationalModelBuilderTest.RelationalManyToManyTestBase,
           IClassFixture<OpenGaussRelationalModelBuilderFixture>
     {
@@ -25,7 +25,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
 
     }
 
-    public sealed class RelationalNonRelationshipSpecTests
+    public sealed partial class RelationalNonRelationshipSpecTests
         : RelationalModelBuilderTest.RelationalNonRelationshipTestBase,
           IClassFixture<OpenGaussRelationalModelBuilderFixture>
     {
@@ -47,7 +47,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
             => base.Element_types_can_have_precision_and_scale();
     }
 
-    public sealed class RelationalOneToManySpecTests
+    public sealed partial class RelationalOneToManySpecTests
         : RelationalModelBuilderTest.RelationalOneToManyTestBase,
           IClassFixture<OpenGaussRelationalModelBuilderFixture>
     {
@@ -61,7 +61,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
             => new ModelBuilderTest.GenericTestModelBuilder(Fixture, configure);
     }
 
-    public sealed class RelationalManyToOneSpecTests
+    public sealed partial class RelationalManyToOneSpecTests
         : RelationalModelBuilderTest.RelationalManyToOneTestBase,
           IClassFixture<OpenGaussRelationalModelBuilderFixture>
     {
@@ -75,7 +75,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
             => new ModelBuilderTest.GenericTestModelBuilder(Fixture, configure);
     }
 
-    public sealed class RelationalOneToOneSpecTests
+    public sealed partial class RelationalOneToOneSpecTests
         : RelationalModelBuilderTest.RelationalOneToOneTestBase,
           IClassFixture<OpenGaussRelationalModelBuilderFixture>
     {
@@ -89,7 +89,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
             => new ModelBuilderTest.GenericTestModelBuilder(Fixture, configure);
     }
 
-    public sealed class RelationalInheritanceSpecTests
+    public sealed partial class RelationalInheritanceSpecTests
         : RelationalModelBuilderTest.RelationalInheritanceTestBase,
           IClassFixture<OpenGaussRelationalModelBuilderFixture>
     {
@@ -103,7 +103,7 @@ namespace OpenGauss.EntityFrameworkCore.SpecificationTests
             => new ModelBuilderTest.GenericTestModelBuilder(Fixture, configure);
     }
 
-    public sealed class RelationalOwnedTypesSpecTests
+    public sealed partial class RelationalOwnedTypesSpecTests
         : RelationalModelBuilderTest.RelationalOwnedTypesTestBase,
           IClassFixture<OpenGaussRelationalModelBuilderFixture>
     {

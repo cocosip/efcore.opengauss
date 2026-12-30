@@ -13,9 +13,13 @@ using OpenGauss.EntityFrameworkCore.Internal;
 
 namespace OpenGauss.EntityFrameworkCore.QuerySpecificationTests;
 
-public sealed class AdHocQuerySplittingQueryTests(NonSharedFixture fixture)
-    : AdHocQuerySplittingQueryTestBase(fixture)
+public sealed partial class AdHocQuerySplittingQueryTests(OpenGaussNonSharedFixture fixture)
+    : AdHocQuerySplittingQueryTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     private static readonly FieldInfo QuerySplittingBehaviorField =
         typeof(RelationalOptionsExtension).GetField(
             "_querySplittingBehavior",
@@ -47,21 +51,33 @@ public sealed class AdHocQuerySplittingQueryTests(NonSharedFixture fixture)
     }
 }
 
-public sealed class AdHocManyToManyQueryTests(NonSharedFixture fixture)
-    : AdHocManyToManyQueryRelationalTestBase(fixture)
+public sealed partial class AdHocManyToManyQueryTests(OpenGaussNonSharedFixture fixture)
+    : AdHocManyToManyQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 }
 
-public sealed class AdHocQueryFiltersQueryTests(NonSharedFixture fixture)
-    : AdHocQueryFiltersQueryRelationalTestBase(fixture)
+public sealed partial class AdHocQueryFiltersQueryTests(OpenGaussNonSharedFixture fixture)
+    : AdHocQueryFiltersQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 }
 
-public sealed class AdHocNavigationsQueryTests(NonSharedFixture fixture)
-    : AdHocNavigationsQueryRelationalTestBase(fixture)
+public sealed partial class AdHocNavigationsQueryTests(OpenGaussNonSharedFixture fixture)
+    : AdHocNavigationsQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     protected override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
@@ -73,23 +89,54 @@ public sealed class AdHocNavigationsQueryTests(NonSharedFixture fixture)
         => base.Reference_include_on_derived_type_with_sibling_works();
 }
 
-public sealed class AdHocAdvancedMappingsQueryTests(NonSharedFixture fixture)
-    : AdHocAdvancedMappingsQueryRelationalTestBase(fixture)
+public sealed partial class AdHocAdvancedMappingsQueryTests(OpenGaussNonSharedFixture fixture)
+    : AdHocAdvancedMappingsQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData(1, " (Scale = 1)")]
+    [InlineData(2, " (Scale = 2)")]
+    [InlineData(3, " (Scale = 3)")]
+    [InlineData(4, " (Scale = 4)")]
+    [InlineData(5, " (Scale = 5)")]
+    [InlineData(6, " (Scale = 6)")]
+    [InlineData(7, " (Scale = 7)")]
     public override Task Query_generates_correct_datetime2_parameter_definition(int? fractionalSeconds, string postfix)
         => fractionalSeconds == 7
             ? Assert.ThrowsAsync<ArgumentOutOfRangeException>(
                 () => base.Query_generates_correct_datetime2_parameter_definition(fractionalSeconds, postfix))
             : base.Query_generates_correct_datetime2_parameter_definition(fractionalSeconds, postfix);
 
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData(1, " (Scale = 1)")]
+    [InlineData(2, " (Scale = 2)")]
+    [InlineData(3, " (Scale = 3)")]
+    [InlineData(4, " (Scale = 4)")]
+    [InlineData(5, " (Scale = 5)")]
+    [InlineData(6, " (Scale = 6)")]
+    [InlineData(7, " (Scale = 7)")]
     public override Task Query_generates_correct_datetimeoffset_parameter_definition(int? fractionalSeconds, string postfix)
         => fractionalSeconds == 7
             ? Assert.ThrowsAsync<ArgumentOutOfRangeException>(
                 () => base.Query_generates_correct_datetimeoffset_parameter_definition(fractionalSeconds, postfix))
             : base.Query_generates_correct_datetimeoffset_parameter_definition(fractionalSeconds, postfix);
 
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData(1, " (Scale = 1)")]
+    [InlineData(2, " (Scale = 2)")]
+    [InlineData(3, " (Scale = 3)")]
+    [InlineData(4, " (Scale = 4)")]
+    [InlineData(5, " (Scale = 5)")]
+    [InlineData(6, " (Scale = 6)")]
+    [InlineData(7, " (Scale = 7)")]
     public override Task Query_generates_correct_timespan_parameter_definition(int? fractionalSeconds, string postfix)
         => fractionalSeconds == 7
             ? Assert.ThrowsAsync<ArgumentOutOfRangeException>(
@@ -97,9 +144,13 @@ public sealed class AdHocAdvancedMappingsQueryTests(NonSharedFixture fixture)
             : base.Query_generates_correct_timespan_parameter_definition(fractionalSeconds, postfix);
 }
 
-public sealed class AdHocComplexTypeQueryTests(NonSharedFixture fixture)
-    : AdHocComplexTypeQueryTestBase(fixture)
+public sealed partial class AdHocComplexTypeQueryTests(OpenGaussNonSharedFixture fixture)
+    : AdHocComplexTypeQueryTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     [Fact(Skip = "The official test maps a SQL Server 'datetime' store type, which is outside the supported openGauss scalar mapping contract.")]
@@ -107,9 +158,13 @@ public sealed class AdHocComplexTypeQueryTests(NonSharedFixture fixture)
         => base.Complex_type_equality_with_non_default_type_mapping();
 }
 
-public sealed class AdHocMiscellaneousQueryTests(NonSharedFixture fixture)
-    : AdHocMiscellaneousQueryRelationalTestBase(fixture)
+public sealed partial class AdHocMiscellaneousQueryTests(OpenGaussNonSharedFixture fixture)
+    : AdHocMiscellaneousQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     [Theory(Skip = "The official test maps a SQL Server 'datetime' UDF store type, which is outside the supported openGauss scalar mapping contract.")]
@@ -140,9 +195,13 @@ public sealed class AdHocMiscellaneousQueryTests(NonSharedFixture fixture)
     }
 }
 
-public sealed class ToSqlQueryTests(NonSharedFixture fixture)
-    : ToSqlQueryTestBase(fixture)
+public sealed partial class ToSqlQueryTests(OpenGaussNonSharedFixture fixture)
+    : ToSqlQueryTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     [Theory(Skip = "The official test uses unquoted raw SQL identifiers; PostgreSQL-compatible openGauss folds them to lowercase while EF quotes mixed-case table names.")]
@@ -152,9 +211,13 @@ public sealed class ToSqlQueryTests(NonSharedFixture fixture)
         => base.Entity_type_with_navigation_mapped_to_SqlQuery(async);
 }
 
-public sealed class OwnedEntityQueryTests(NonSharedFixture fixture)
-    : OwnedEntityQueryRelationalTestBase(fixture)
+public sealed partial class OwnedEntityQueryTests(OpenGaussNonSharedFixture fixture)
+    : OwnedEntityQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     protected override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
@@ -168,9 +231,13 @@ public sealed class OwnedEntityQueryTests(NonSharedFixture fixture)
         => base.Projecting_correlated_collection_property_for_owned_entity(async);
 }
 
-public sealed class SharedTypeQueryTests(NonSharedFixture fixture)
-    : SharedTypeQueryRelationalTestBase(fixture)
+public sealed partial class SharedTypeQueryTests(OpenGaussNonSharedFixture fixture)
+    : SharedTypeQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     [Theory(Skip = "Official test is not usable on PostgreSQL-compatible identifiers (dotnet/efcore#25661): unquoted raw SQL folds to lowercase while EF quotes the table.")]
@@ -180,11 +247,16 @@ public sealed class SharedTypeQueryTests(NonSharedFixture fixture)
         => base.Can_use_shared_type_entity_type_in_query_filter_with_from_sql(async);
 }
 
-public sealed class NonSharedPrimitiveCollectionsQueryTests(NonSharedFixture fixture)
-    : NonSharedPrimitiveCollectionsQueryRelationalTestBase(fixture)
+public sealed partial class NonSharedPrimitiveCollectionsQueryTests(OpenGaussNonSharedFixture fixture)
+    : NonSharedPrimitiveCollectionsQueryRelationalTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
+    [Fact]
     public override Task Column_collection_inside_json_owned_entity()
         => base.Column_collection_inside_json_owned_entity();
 
@@ -204,9 +276,13 @@ public sealed class NonSharedPrimitiveCollectionsQueryTests(NonSharedFixture fix
     }
 }
 
-public sealed class OperatorsQueryTests(NonSharedFixture fixture)
-    : OperatorsQueryTestBase(fixture)
+public sealed partial class OperatorsQueryTests(OpenGaussNonSharedFixture fixture)
+    : OperatorsQueryTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     protected override Task Seed(OperatorsContext ctx)
@@ -220,25 +296,35 @@ public sealed class OperatorsQueryTests(NonSharedFixture fixture)
         return ctx.SaveChangesAsync();
     }
 
+    [Fact]
     public override Task Bitwise_and_on_expression_with_like_and_null_check_being_compared_to_false()
         => base.Bitwise_and_on_expression_with_like_and_null_check_being_compared_to_false();
 
+    [Fact]
     public override Task Complex_predicate_with_bitwise_and_modulo_and_negation()
         => base.Complex_predicate_with_bitwise_and_modulo_and_negation();
 
+    [Fact]
     public override Task Or_on_two_nested_binaries_and_another_simple_comparison()
         => base.Or_on_two_nested_binaries_and_another_simple_comparison();
 
+    [Fact]
     public override Task Projection_with_not_and_negation_on_integer()
         => base.Projection_with_not_and_negation_on_integer();
 
+    [Theory]
+    [MemberData(nameof(IsAsyncData))]
     public override Task Concat_and_json_scalar(bool async)
         => base.Concat_and_json_scalar(async);
 }
 
-public sealed class EntitySplittingQueryTests(NonSharedFixture fixture)
-    : EntitySplittingQueryTestBase(fixture)
+public sealed partial class EntitySplittingQueryTests(OpenGaussNonSharedFixture fixture)
+    : EntitySplittingQueryTestBase(fixture), IClassFixture<OpenGaussNonSharedFixture>, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     protected override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)

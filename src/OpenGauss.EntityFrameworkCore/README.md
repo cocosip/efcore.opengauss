@@ -23,10 +23,11 @@ branches and packages. See the [root README](../../README.md) for branch and rel
 ## Upgrade from 10.0.0
 
 `10.0.1` is a maintenance release that refreshes the centrally managed
-`OpenGaussConnector` dependency and migrates unit and functional tests to `xunit.v3` with
-Microsoft.Testing.Platform (official EF relational specification suites remain on VSTest).
-Public provider APIs, connection options and the EF Core dependency range are unchanged.
-Callers can update the package reference without code or connection-string changes.
+`OpenGaussConnector` dependency and migrates all test projects to `xunit.v3` with
+Microsoft.Testing.Platform, including adapters for the official EF relational specification
+bases. Public provider APIs, connection options and the EF Core dependency range are
+unchanged. Callers can update the package reference without code or connection-string
+changes.
 
 ## Configure
 

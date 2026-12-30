@@ -112,7 +112,6 @@ interface with one implementation.
 ```powershell
 dotnet build OpenGauss.EntityFrameworkCore.slnx -c Release
 dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release
-dotnet vstest tests/OpenGauss.EntityFrameworkCore.SpecificationTests/bin/Release/net10.0/OpenGauss.EntityFrameworkCore.SpecificationTests.dll
 dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 
@@ -121,6 +120,12 @@ default solution gate. Package shape and isolated consumer checks belong to
 `tests/OpenGauss.EntityFrameworkCore.PackageConsumer` outside the default solution.
 Record pass/fail/skip counts and environment details in the progress document's existing
 summary; do not claim live acceptance without live evidence.
+
+The specification projects use generated xUnit v3 adapter files (`*.OfficialBases.g.cs`)
+for the official EF Core test bases. After changing the specification package or test
+classes, move those generated files aside, build both specification projects, rerun
+`tests/Shared/XunitV3AdapterGenerator` with the repository root and branch target framework,
+then rebuild both projects.
 
 ## Documentation maintenance
 

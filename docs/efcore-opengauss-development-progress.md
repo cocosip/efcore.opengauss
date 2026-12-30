@@ -25,11 +25,11 @@ in the [design baseline](efcore-opengauss-design.md).
   authorized tag push.
 - **Offline verification:** default solution **849 passed / 0 failed / 2 skipped** (unit
   219, functional 17, specification 613 passed / 2 skipped).
-- **Test infrastructure:** `global.json` selects Microsoft.Testing.Platform. Unit and
-  functional tests use `xunit.v3`; official EF relational specification packages still
-  depend on xUnit 2, so those projects stay on VSTest and run with `dotnet vstest`. The
-  Release build, MTP tests and VSTest specification tests were re-run with the same
-  counts.
+- **Test infrastructure:** `global.json` selects Microsoft.Testing.Platform. All test
+  projects use `xunit.v3`; official EF relational specification bases remain compiled
+  against xUnit 2 and are adapted through generated xUnit v3 partial test adapters with a
+  legacy extern alias. The Release build and `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release`
+  were re-run with the same counts; query-spec discovery lists 407 tests.
 - **Dependency refresh:** after upgrading the Connector package pins in
   [Directory.Packages.props](../Directory.Packages.props), the Release build, default
   solution tests, pack/package-shape with isolated offline consumer (5/5 modes), live
@@ -72,12 +72,12 @@ and the known limits below.
 
 | Scope | Command / trigger | Result |
 | --- | --- | --- |
-| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release` and `dotnet vstest` of `SpecificationTests` | 849 passed / 0 failed / 2 skipped |
+| Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release` | 849 passed / 0 failed / 2 skipped |
 | Pack and package shape | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release` and `Verify-Package.ps1` | `lib/net10.0`; shape and isolated offline consumer pass in 5/5 modes |
-| Release preparation (`10.0.1`) | Version bump in `Directory.Build.props`, consumer defaults and `Verify-Package.ps1`; Release build, MTP + VSTest offline gates, pack and isolated offline consumer | Build 0/0; offline 849/0/2; package `10.0.1` shape and isolated offline consumer 5/5 modes |
+| Release preparation (`10.0.1`) | Version bump in `Directory.Build.props`, consumer defaults and `Verify-Package.ps1`; Release build, offline gate, pack and isolated offline consumer | Build 0/0; offline 849/0/2; package `10.0.1` shape and isolated offline consumer 5/5 modes |
 | Dependency refresh | Release build, offline gate, pack + isolated consumer, live provider PG/A/B/C/D and query specification per mode | Build 0/0; offline 849/0/2; package 5/5; live PG 224/0/0, A/B/C/D 210/0/2; query spec 398/9/0 per mode |
 | Live provider matrix | `OPENGAUSS_RUN_LIVE_TESTS=1` with mode-specific connection variables | PG 224/0/0 full-fixture; A/B/C/D 210/0/2; base fixture 210/0/2 per mode |
-| Official query specification | `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING_<MODE>` and `dotnet vstest` of `QuerySpecificationTests` | 398 passed / 9 skipped / 0 failed per mode |
+| Official query specification | `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING_<MODE>` and `dotnet test` of `QuerySpecificationTests` | 398 passed / 9 skipped / 0 failed per mode (last live run; 407 tests discovered after the xUnit v3 adapter migration) |
 | CLI tooling | Isolated packed feed plus `dotnet ef` migrations add/script/update/rollback and scaffold | Pass in PG/A/B/C/D; generated models compile |
 | Samples | `OpenGaussProviderFeatureProbe` and `samples/OpenGaussProviderValidation/Run-Migrations.ps1` | Probe 60/0 dry-run and live; migration sample PASS in all modes |
 

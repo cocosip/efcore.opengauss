@@ -7,7 +7,7 @@ using OpenGauss.EntityFrameworkCore.Internal;
 
 namespace OpenGauss.EntityFrameworkCore.SpecificationTests
 {
-    public sealed class LoggingSpecTests : LoggingTestBase
+    public sealed partial class LoggingSpecTests : LoggingTestBase
     {
         protected override TestLogger CreateTestLogger()
             => new TestLogger<OpenGaussLoggingDefinitions>();
