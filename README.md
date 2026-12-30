@@ -153,7 +153,7 @@ Build with a .NET SDK that supports the branch target framework (`net9.0` on thi
 
 ```powershell
 dotnet build OpenGauss.EntityFrameworkCore.slnx -c Release --nologo
-dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal -m:1 -nr:false
+dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal
 dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo
 ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 `
   -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.9.0.0.nupkg -RunConsumer
@@ -167,6 +167,11 @@ $env:OPENGAUSS_TEST_CONNECTION_STRING = '<authorized dedicated test connection>'
 $env:OPENGAUSS_TEST_COMPAT_MODE = 'PG' # or A, B, C, D
 dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.EntityFrameworkCore.LiveTests.csproj -c Release
 ```
+
+`global.json` selects `Microsoft.Testing.Platform` for `dotnet test`. Provider-owned unit
+and functional tests use `xunit.v3`; the official EF relational specification packages
+still target xUnit 2, so those projects use the `YTest.MTP.XUnit2` bridge to participate
+in the same MTP run.
 
 The opt-in official query/store-backed specification suite reads its connection string
 from a mode-specific variable:
