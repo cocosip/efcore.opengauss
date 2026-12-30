@@ -111,7 +111,7 @@ interface with one implementation.
 
 ```powershell
 dotnet build OpenGauss.EntityFrameworkCore.slnx -c Release
-dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release -m:1 -nr:false
+dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release
 dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release
 ```
 
