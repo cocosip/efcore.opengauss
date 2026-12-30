@@ -7,17 +7,22 @@ in the [design baseline](efcore-opengauss-design.md).
 
 | Item | Value |
 | --- | --- |
-| Branch / target / release version | `efcore/10.0` / `net10.0`, release `10.0.0` |
+| Branch / target / release version | `efcore/10.0` / `net10.0`, release `10.0.1` |
 | Acceptance environment | openGauss 7.0.0 LTS single-node, PG/A/B/C/D |
 | Package dependencies | Managed in [Directory.Build.props](../Directory.Build.props) and [Directory.Packages.props](../Directory.Packages.props) |
 | Last updated | 2026-12-30 |
 
 ## 1. Current Status
 
-- **Released:** `Sharp.OpenGauss.EntityFrameworkCore` `10.0.0` is published on NuGet from
+- **Previous release:** `Sharp.OpenGauss.EntityFrameworkCore` `10.0.0` is published on NuGet from
   tag `v10.0.0`. Branch and tag CI passed on Windows, including Release tests, pack and
   package-shape validation, the isolated package consumer in PG/A/B/C/D and Trusted
   Publishing.
+- **Release preparation:** version `10.0.1` is prepared in
+  [Directory.Build.props](../Directory.Build.props), package-consumer defaults,
+  `Verify-Package.ps1` and the release documentation. Public provider APIs and the EF Core
+  dependency range are unchanged. Tag `v10.0.1` and NuGet publication are pending the
+  authorized tag push.
 - **Offline verification:** default solution **849 passed / 0 failed / 2 skipped** (unit
   219, functional 17, specification 613 passed / 2 skipped).
 - **Test infrastructure:** `global.json` selects Microsoft.Testing.Platform. Unit and
@@ -46,21 +51,22 @@ in the [design baseline](efcore-opengauss-design.md).
 - **Scope:** this is a first-release scope claim, not full EF Core/openGauss parity.
   Multiranges, PostGIS, precompiled/AOT, EF multiplexing, distributed transaction promotion
   and environments outside the fixed scope remain deferred (see section 4).
-- **Other branches:** EF Core 9 (`9.0.0`) and EF Core 8 (`8.0.0`) are released independently
-  on `efcore/9.0` and `efcore/8.0` with branch-local source, tests and acceptance evidence.
-  EF10 evidence does not replace their acceptance.
+- **Other branches:** EF Core 9 (`9.0.1`) and EF Core 8 (`8.0.1`) are prepared independently
+  on `efcore/9.0` and `efcore/8.0` (`9.0.0`/`8.0.0` published) with branch-local source,
+  tests and acceptance evidence. EF10 evidence does not replace their acceptance.
 
 ## 2. Release Gates and Remaining Work
 
 | Gate / task | State | Done condition / status |
 | --- | --- | --- |
 | Branch CI on Windows and Linux | Passed | Release build/test of the default solution, pack and package-shape verification |
-| Tag package consumer | Verified | Tag workflow restored and ran the isolated package consumer in PG/A/B/C/D |
-| Release execution | Verified | Tag CI passed and `10.0.0` is published on NuGet for this branch |
-| Sibling branches | Released | `efcore/9.0` (`9.0.0`) and `efcore/8.0` (`8.0.0`) passed their own branch and tag gates |
+| Tag package consumer | Pending for `v10.0.1` | Previous `v10.0.0` tag run verified; `v10.0.1` tag CI will run the isolated package consumer in PG/A/B/C/D |
+| Release execution | Prepared; tag/publish pending | `10.0.1` version and docs are prepared; tag `v10.0.1` and NuGet publication are pending the authorized tag push, while `10.0.0` is published |
+| Sibling branches | Prepared | `efcore/9.0` (`9.0.1`) and `efcore/8.0` (`8.0.1`) are prepared with branch-local evidence; their tag/publish executions are pending |
 
-All release gates for this branch are closed. Remaining work is limited to the deferred
-capabilities in section 4 and the known limits below; there is no open release blocker.
+Release gates for `10.0.1` close when tag verification, the isolated package consumer and
+NuGet publication pass. Remaining work is limited to the deferred capabilities in section 4
+and the known limits below.
 
 ## 3. Verification Summary
 
@@ -68,9 +74,10 @@ capabilities in section 4 and the known limits below; there is no open release b
 | --- | --- | --- |
 | Offline gate | `dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release` and `dotnet vstest` of `SpecificationTests` | 849 passed / 0 failed / 2 skipped |
 | Pack and package shape | `dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release` and `Verify-Package.ps1` | `lib/net10.0`; shape and isolated offline consumer pass in 5/5 modes |
+| Release preparation (`10.0.1`) | Version bump in `Directory.Build.props`, consumer defaults and `Verify-Package.ps1`; Release build, MTP + VSTest offline gates, pack and isolated offline consumer | Build 0/0; offline 849/0/2; package `10.0.1` shape and isolated offline consumer 5/5 modes |
 | Dependency refresh | Release build, offline gate, pack + isolated consumer, live provider PG/A/B/C/D and query specification per mode | Build 0/0; offline 849/0/2; package 5/5; live PG 224/0/0, A/B/C/D 210/0/2; query spec 398/9/0 per mode |
 | Live provider matrix | `OPENGAUSS_RUN_LIVE_TESTS=1` with mode-specific connection variables | PG 224/0/0 full-fixture; A/B/C/D 210/0/2; base fixture 210/0/2 per mode |
-| Official query specification | `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING_<MODE>` and `dotnet test` of `QuerySpecificationTests` | 398 passed / 9 skipped / 0 failed per mode |
+| Official query specification | `OPENGAUSS_QUERY_SPEC_CONNECTION_STRING_<MODE>` and `dotnet vstest` of `QuerySpecificationTests` | 398 passed / 9 skipped / 0 failed per mode |
 | CLI tooling | Isolated packed feed plus `dotnet ef` migrations add/script/update/rollback and scaffold | Pass in PG/A/B/C/D; generated models compile |
 | Samples | `OpenGaussProviderFeatureProbe` and `samples/OpenGaussProviderValidation/Run-Migrations.ps1` | Probe 60/0 dry-run and live; migration sample PASS in all modes |
 

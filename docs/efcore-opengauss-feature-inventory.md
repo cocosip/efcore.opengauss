@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Status | This branch (`efcore/10.0`): release `10.0.0` published on NuGet; **69 of 69 features Verified**. EF9 (`9.0.0`) and EF8 (`8.0.0`) are evaluated independently on their branches. |
-| Date | 2026-12-24 |
+| Status | This branch (`efcore/10.0`): release `10.0.1` prepared (`10.0.0` published on NuGet); **69 of 69 features Verified**. EF9 (`9.0.1`) and EF8 (`8.0.1`) are evaluated independently on their branches. |
+| Date | 2026-12-30 |
 | Design | [efcore.opengauss Design Document](efcore-opengauss-design.md) |
 | Progress | [efcore.opengauss Development Progress](efcore-opengauss-development-progress.md) |
 

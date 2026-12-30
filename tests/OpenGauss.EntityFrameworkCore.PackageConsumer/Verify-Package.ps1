@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $PackagePath,
     [string] $Configuration = 'Release',
-    [string] $ExpectedVersion = '10.0.0',
+    [string] $ExpectedVersion = '10.0.1',
     [string] $ExpectedSourceRevision = '',
     [switch] $RunConsumer
 )

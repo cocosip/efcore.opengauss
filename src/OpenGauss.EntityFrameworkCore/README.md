@@ -1,7 +1,7 @@
 # Sharp.OpenGauss.EntityFrameworkCore
 
 [![CI/CD](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml/badge.svg?branch=efcore/10.0)](https://github.com/cocosip/efcore.opengauss/actions/workflows/ci-cd.yml)
-[![NuGet](https://img.shields.io/badge/nuget-v10.0.0-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/10.0.0)
+[![NuGet](https://img.shields.io/badge/nuget-v10.0.1-orange.svg?logo=nuget)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/10.0.1)
 [![NuGet downloads](https://img.shields.io/badge/nuget/dt/Sharp.OpenGauss.EntityFrameworkCore.svg)](https://www.nuget.org/packages/Sharp.OpenGauss.EntityFrameworkCore/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/cocosip/efcore.opengauss/blob/efcore/10.0/LICENSE)
 
@@ -12,13 +12,21 @@ and one branch support every mode; there are no per-mode packages or branches.
 ## Install
 
 ```shell
-dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.0
+dotnet add package Sharp.OpenGauss.EntityFrameworkCore --version 10.0.1
 ```
 
 Target framework: `net10.0`. EF Core dependency: `[10.0.0, 11.0.0)`. The provider depends
 on public `OpenGaussConnector` packages; their versions are centrally managed in
 [Directory.Packages.props](../../Directory.Packages.props). EF Core 8 and 9 have separate
 branches and packages. See the [root README](../../README.md) for branch and release status.
+
+## Upgrade from 10.0.0
+
+`10.0.1` is a maintenance release that refreshes the centrally managed
+`OpenGaussConnector` dependency and migrates unit and functional tests to `xunit.v3` with
+Microsoft.Testing.Platform (official EF relational specification suites remain on VSTest).
+Public provider APIs, connection options and the EF Core dependency range are unchanged.
+Callers can update the package reference without code or connection-string changes.
 
 ## Configure
 
