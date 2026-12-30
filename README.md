@@ -165,6 +165,7 @@ Build with a .NET SDK that supports the branch target framework (`net8.0` on thi
 ```powershell
 dotnet build OpenGauss.EntityFrameworkCore.slnx -c Release --nologo
 dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release --nologo -v:minimal
+dotnet vstest tests/OpenGauss.EntityFrameworkCore.SpecificationTests/bin/Release/net8.0/OpenGauss.EntityFrameworkCore.SpecificationTests.dll
 dotnet pack src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj -c Release -o artifacts/release --nologo
 ./tests/OpenGauss.EntityFrameworkCore.PackageConsumer/Verify-Package.ps1 `
   -PackagePath artifacts/release/Sharp.OpenGauss.EntityFrameworkCore.8.0.0.nupkg -RunConsumer
@@ -180,9 +181,9 @@ dotnet run --project tests/OpenGauss.EntityFrameworkCore.LiveTests/OpenGauss.Ent
 ```
 
 `global.json` selects `Microsoft.Testing.Platform` for `dotnet test`. Provider-owned unit
-and functional tests use `xunit.v3`; the official EF relational specification packages
-still target xUnit 2, so those projects use the `YTest.MTP.XUnit2` bridge to participate
-in the same MTP run.
+and functional tests use `xunit.v3`. The official EF relational specification packages
+still target xUnit 2, so those projects are built by the solution and run with
+`dotnet vstest` instead of the MTP `dotnet test` command.
 
 The opt-in official query/store-backed specification suite reads its connection string
 from a mode-specific variable:
@@ -190,7 +191,8 @@ from a mode-specific variable:
 ```powershell
 $env:OPENGAUSS_TEST_COMPAT_MODE = 'PG'
 $env:OPENGAUSS_QUERY_SPEC_CONNECTION_STRING_PG = '<authorized connection>'
-dotnet test tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests.csproj -c Release --nologo -v:minimal
+dotnet build tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests.csproj -c Release --nologo
+dotnet vstest tests/OpenGauss.EntityFrameworkCore.QuerySpecificationTests/bin/Release/net8.0/OpenGauss.EntityFrameworkCore.QuerySpecificationTests.dll
 ```
 
 Live tests create and remove only authorized objects; temporary databases/schemas must be

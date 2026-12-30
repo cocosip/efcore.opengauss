@@ -175,7 +175,7 @@ the default solution so default CI needs no database or newly packed package.
   bounded to the matching major; Connector versions are managed centrally there.
 - `global.json` selects `Microsoft.Testing.Platform` for `dotnet test`. Unit and functional
   tests use `xunit.v3`; official EF relational specification packages remain on xUnit 2
-  and run through the `YTest.MTP.XUnit2` bridge.
+  and run with `dotnet vstest` after the solution build.
 - Test projects are non-packable and reference the provider by `ProjectReference` in the
   default solution. `PackageConsumer` and CLI tooling consumers restore only the packed
   package plus public NuGet, never the provider or Connector project.

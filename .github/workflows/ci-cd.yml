@@ -64,6 +64,8 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
       - name: Run Release tests
         run: dotnet test OpenGauss.EntityFrameworkCore.slnx -c Release
+      - name: Run Release specification tests
+        run: dotnet vstest tests/OpenGauss.EntityFrameworkCore.SpecificationTests/bin/Release/net8.0/OpenGauss.EntityFrameworkCore.SpecificationTests.dll
       - name: Pack and verify the package
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
