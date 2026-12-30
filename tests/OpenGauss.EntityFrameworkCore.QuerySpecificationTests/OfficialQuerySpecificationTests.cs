@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -7,9 +8,13 @@ using OpenGauss.EntityFrameworkCore.Internal;
 
 namespace OpenGauss.EntityFrameworkCore.QuerySpecificationTests;
 
-public sealed class NonSharedPrimitiveCollectionsQueryTests
-    : NonSharedPrimitiveCollectionsQueryRelationalTestBase
+public sealed partial class NonSharedPrimitiveCollectionsQueryTests
+    : NonSharedPrimitiveCollectionsQueryRelationalTestBase, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     [Fact(Skip = "Provider intentionally supports JSON-backed jagged arrays (MAP-08); the official test asserts int[][] is unmapped.")]
@@ -21,15 +26,23 @@ public sealed class NonSharedPrimitiveCollectionsQueryTests
         => base.Multidimensional_array_is_not_supported();
 }
 
-public sealed class OperatorsQueryTests
-    : OperatorsQueryTestBase
+public sealed partial class OperatorsQueryTests
+    : OperatorsQueryTestBase, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 }
 
-public sealed class ToSqlQueryTests
-    : ToSqlQueryTestBase
+public sealed partial class ToSqlQueryTests
+    : ToSqlQueryTestBase, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     [Theory(Skip = "The official test uses unquoted raw SQL identifiers; PostgreSQL-compatible openGauss folds them to lowercase while EF quotes mixed-case table names.")]
@@ -39,9 +52,13 @@ public sealed class ToSqlQueryTests
         => base.Entity_type_with_navigation_mapped_to_SqlQuery(async);
 }
 
-public sealed class OwnedEntityQueryTests
-    : OwnedEntityQueryRelationalTestBase
+public sealed partial class OwnedEntityQueryTests
+    : OwnedEntityQueryRelationalTestBase, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     protected override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
@@ -55,9 +72,13 @@ public sealed class OwnedEntityQueryTests
         => base.Projecting_correlated_collection_property_for_owned_entity(async);
 }
 
-public sealed class SharedTypeQueryTests
-    : SharedTypeQueryRelationalTestBase
+public sealed partial class SharedTypeQueryTests
+    : SharedTypeQueryRelationalTestBase, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     [Theory(Skip = "Official test is not usable on PostgreSQL-compatible identifiers (dotnet/efcore#25661): unquoted raw SQL folds to lowercase while EF quotes the table.")]
@@ -67,9 +88,13 @@ public sealed class SharedTypeQueryTests
         => base.Can_use_shared_type_entity_type_in_query_filter_with_from_sql(async);
 }
 
-public sealed class EntitySplittingQueryTests
-    : EntitySplittingQueryTestBase
+public sealed partial class EntitySplittingQueryTests
+    : EntitySplittingQueryTestBase, IAsyncLifetime
 {
+    ValueTask IAsyncLifetime.InitializeAsync() => new(base.InitializeAsync());
+
+    ValueTask IAsyncDisposable.DisposeAsync() => new(base.DisposeAsync());
+
     protected override ITestStoreFactory TestStoreFactory => OpenGaussTestStoreFactory.Instance;
 
     protected override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)

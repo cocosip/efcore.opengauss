@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
-    <IsTestProject>false</IsTestProject>
-    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+    <IsTestProject>true</IsTestProject>
     <AssemblyName>OpenGauss.EntityFrameworkCore.SpecificationTests</AssemblyName>
     <RootNamespace>OpenGauss.EntityFrameworkCore.SpecificationTests</RootNamespace>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -12,8 +12,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational.Specification.Tests" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="System.Security.Cryptography.Xml" />
-    <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/OpenGauss.EntityFrameworkCore/OpenGauss.EntityFrameworkCore.csproj" />
@@ -21,4 +20,17 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <!-- The official specification package transitively references xUnit v2. Hide those assemblies
+       behind an extern alias so this project compiles against xUnit v3 while the official bases
+       remain usable at runtime. -->
+  <Target Name="AliasSpecificationXunitV2" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <ReferencePath Update="@(ReferencePath)" Condition="'%(Filename)' == 'xunit.core' Or '%(Filename)' == 'xunit.assert' Or '%(Filename)' == 'xunit.abstractions'">
+        <Aliases>legacyXunit</Aliases>
+      </ReferencePath>
+      <ReferencePathWithRefAssemblies Update="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'xunit.core' Or '%(Filename)' == 'xunit.assert' Or '%(Filename)' == 'xunit.abstractions'">
+        <Aliases>legacyXunit</Aliases>
+      </ReferencePathWithRefAssemblies>
+    </ItemGroup>
+  </Target>
 </Project>
